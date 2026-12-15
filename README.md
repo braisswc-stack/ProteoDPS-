@@ -34,7 +34,7 @@ Para compilar: `desktop/build.sh` con los zips oficiales de Electron (ver los co
 
 ### Instalar en Android
 
-1. Descarga `ProteoDPS.apk` (desde la página de GitHub Pages: `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/ProteoDPS.apk`, o desde la carpeta `docs` del repositorio).
+1. Descarga `ProteoDPS.apk` (desde la página de GitHub Pages: `https://braisswc-stack.github.io/ProteoDPS-/ProteoDPS.apk`, o desde la carpeta `docs` del repositorio).
 2. Ábrelo y permite instalar apps de origen desconocido si te lo pide. Si sale Play Protect, pulsa «Instalar de todas formas».
 3. Para actualizar, instala el APK nuevo encima del anterior, sin desinstalar, y no perderás tus datos.
 
@@ -42,7 +42,7 @@ Para compilar: `desktop/build.sh` con los zips oficiales de Electron (ver los co
 
 Apple no deja instalar apps fuera de la App Store, así que en iPhone ProteoDPS se instala como app web:
 
-1. Abre `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/` en **Safari**.
+1. Abre `https://braisswc-stack.github.io/ProteoDPS-/` en **Safari**.
 2. Pulsa **Compartir** (el cuadrado con la flecha) y luego **«Añadir a pantalla de inicio»**.
 3. Aparece el icono de ProteoDPS. Se abre a pantalla completa, sin barras de Safari, y funciona sin conexión después de abrirla una vez.
 
@@ -50,7 +50,7 @@ Tus datos (hangar, configuraciones e imágenes) se guardan solo en el dispositiv
 
 ## Activar GitHub Pages (una vez)
 
-En el repositorio: **Settings → Pages → Build and deployment → Source: «Deploy from a branch»**, rama `main`, carpeta **`/docs`**, y **Save**. En un par de minutos la app estará en `https://TU_USUARIO.github.io/NOMBRE_DEL_REPO/`.
+En el repositorio: **Settings → Pages → Build and deployment → Source: «Deploy from a branch»**, rama `main`, carpeta **`/docs`**, y **Save**. En un par de minutos la app estará en `https://braisswc-stack.github.io/ProteoDPS-/`.
 
 ## Para desarrolladores
 
