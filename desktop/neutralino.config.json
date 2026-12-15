@@ -4,15 +4,18 @@
   "applicationName": "ProteoDPS",
   "author": "ProteoDPS",
   "description": "Calculadora de DPS no oficial para naves de Star Citizen",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "defaultMode": "window",
   "port": 47821,
   "documentRoot": "/resources/",
   "url": "/",
   "enableServer": true,
-  "enableNativeAPI": false,
+  "enableNativeAPI": true,
   "tokenSecurity": "one-time",
-  "logging": { "enabled": false, "writeToLogFile": false },
+  "logging": {
+    "enabled": false,
+    "writeToLogFile": false
+  },
   "modes": {
     "window": {
       "title": "ProteoDPS",
@@ -31,7 +34,20 @@
     "resourcesPath": "/resources/",
     "extensionsPath": "/extensions/",
     "binaryVersion": "6.11.0",
-    "clientVersion": "6.5.0",
-    "frontendLibrary": null
-  }
+    "clientVersion": "6.11.0",
+    "frontendLibrary": null,
+    "clientLibrary": "/resources/js/neutralino.js"
+  },
+  "nativeAllowList": [
+    "app.exit",
+    "os.spawnProcess",
+    "os.updateSpawnedProcess",
+    "os.getPath",
+    "os.getEnv",
+    "os.showFolderDialog",
+    "filesystem.readFile",
+    "filesystem.writeFile",
+    "filesystem.getStats",
+    "events.*"
+  ]
 }

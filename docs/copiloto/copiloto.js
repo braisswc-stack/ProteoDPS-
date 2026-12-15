@@ -1,0 +1,433 @@
+/* ProteoDPS Copiloto: órdenes de voz para Star Citizen (app de PC).
+   - Lee tus controles (actionmaps.xml) y los vigila mientras juegas; sin él usa los de serie del juego.
+   - Reconoce la voz con el motor de Windows y pulsa las teclas como un teclado (igual que VoiceAttack).
+   - Aprende: correcciones, frases nuevas, teclas y órdenes propias se guardan en este PC.
+   Nunca lee la memoria del juego ni modifica sus archivos. */
+(() => {
+'use strict';
+const KEY = 'proteo-copiloto.v1';
+const $c = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.55, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
+
+let CAT = null, DEF = null, VOZ = {}, USER = {}, AMINFO = null, GAMEVER = '';
+let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
+
+/* ---------- teclas ---------- */
+const MODS = ['lalt','ralt','lshift','rshift','lctrl','rctrl'];
+const SC = {escape:'01',1:'02',2:'03',3:'04',4:'05',5:'06',6:'07',7:'08',8:'09',9:'0a',0:'0b',minus:'0c',equals:'0d',backspace:'0e',tab:'0f',
+  q:'10',w:'11',e:'12',r:'13',t:'14',y:'15',u:'16',i:'17',o:'18',p:'19',lbracket:'1a',rbracket:'1b',enter:'1c',lctrl:'1d',
+  a:'1e',s:'1f',d:'20',f:'21',g:'22',h:'23',j:'24',k:'25',l:'26',semicolon:'27',apostrophe:'28',grave:'29',lshift:'2a',backslash:'2b',
+  z:'2c',x:'2d',c:'2e',v:'2f',b:'30',n:'31',m:'32',comma:'33',period:'34',slash:'35',rshift:'36',np_multiply:'37',lalt:'38',space:'39',capslock:'3a',
+  f1:'3b',f2:'3c',f3:'3d',f4:'3e',f5:'3f',f6:'40',f7:'41',f8:'42',f9:'43',f10:'44',numlock:'45',scrolllock:'46',
+  np_7:'47',np_8:'48',np_9:'49',np_subtract:'4a',np_4:'4b',np_5:'4c',np_6:'4d',np_add:'4e',np_1:'4f',np_2:'50',np_3:'51',np_0:'52',np_period:'53',f11:'57',f12:'58'};
+const SCX = {rctrl:'1d',ralt:'38',np_enter:'1c',np_divide:'35',home:'47',up:'48',pgup:'49',left:'4b',right:'4d',end:'4f',down:'50',pgdn:'51',insert:'52',delete:'53'};
+const XK = {lalt:'Alt_L',ralt:'Alt_R',lshift:'Shift_L',rshift:'Shift_R',lctrl:'Control_L',rctrl:'Control_R',escape:'Escape',minus:'minus',equals:'equal',
+  backspace:'BackSpace',tab:'Tab',lbracket:'bracketleft',rbracket:'bracketright',enter:'Return',semicolon:'semicolon',apostrophe:'apostrophe',grave:'grave',
+  backslash:'backslash',comma:'comma',period:'period',slash:'slash',space:'space',capslock:'Caps_Lock',numlock:'Num_Lock',scrolllock:'Scroll_Lock',
+  np_multiply:'KP_Multiply',np_subtract:'KP_Subtract',np_add:'KP_Add',np_period:'KP_Decimal',np_enter:'KP_Enter',np_divide:'KP_Divide',
+  home:'Home',up:'Up',pgup:'Prior',left:'Left',right:'Right',end:'End',down:'Down',pgdn:'Next',insert:'Insert',delete:'Delete'};
+const xk = k => XK[k] || (/^f\d+$/.test(k) ? k.toUpperCase() : /^np_\d$/.test(k) ? 'KP_' + k[3] : k);
+const CODE = {AltLeft:'lalt',AltRight:'ralt',ShiftLeft:'lshift',ShiftRight:'rshift',ControlLeft:'lctrl',ControlRight:'rctrl',Space:'space',Tab:'tab',
+  Backspace:'backspace',Enter:'enter',Escape:'escape',ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',Insert:'insert',Delete:'delete',
+  Home:'home',End:'end',PageUp:'pgup',PageDown:'pgdn',Minus:'minus',Equal:'equals',Comma:'comma',Period:'period',Slash:'slash',Semicolon:'semicolon',
+  Quote:'apostrophe',Backquote:'grave',BracketLeft:'lbracket',BracketRight:'rbracket',Backslash:'backslash',ScrollLock:'scrolllock',CapsLock:'capslock',
+  NumpadAdd:'np_add',NumpadSubtract:'np_subtract',NumpadMultiply:'np_multiply',NumpadDivide:'np_divide',NumpadDecimal:'np_period',NumpadEnter:'np_enter'};
+const codeToKey = c => CODE[c] || (/^Key[A-Z]$/.test(c) ? c[3].toLowerCase() : /^Digit\d$/.test(c) ? c[5] : /^F\d+$/.test(c) ? c.toLowerCase() : /^Numpad\d$/.test(c) ? 'np_' + c[6] : '');
+const NOMBRE = {lalt:'Alt izq.',ralt:'Alt der.',lshift:'Mayús izq.',rshift:'Mayús der.',lctrl:'Ctrl izq.',rctrl:'Ctrl der.',space:'Espacio',
+  mouse1:'Clic izq.',mouse2:'Clic der.',mouse3:'Clic central',mwheel_up:'Rueda arriba',mwheel_down:'Rueda abajo',np_add:'Num +',np_subtract:'Num −',
+  pgup:'RePág',pgdn:'AvPág',delete:'Supr',insert:'Insert',backspace:'Retroceso',enter:'Intro',up:'↑',down:'↓',left:'←',right:'→',minus:'−',scrolllock:'Bloq Despl'};
+const bonito = k => k ? k.split('+').map(p => NOMBRE[p] || p.toUpperCase()).join(' + ') : 'sin tecla';
+
+function parseKey(k) {
+  const ps = String(k || '').toLowerCase().split('+').map(s => s.trim()).filter(Boolean);
+  const mods = ps.filter(p => MODS.includes(p)), main = ps.filter(p => !MODS.includes(p));
+  if (!main.length && mods.length) main.push(mods.pop());
+  return {mods, main: main[0] || ''};
+}
+function validKey(k) {
+  const {mods, main} = parseKey(k);
+  return !!main && [main, ...mods].every(p => SC[p] || SCX[p] || /^mouse[123]$/.test(p) || /^mwheel_(up|down)$/.test(p));
+}
+function steps(k, how, ms) {
+  const {mods, main} = parseKey(k), win = NL_OS_() !== 'Linux';
+  const d = p => /^mouse/.test(p) ? 'md:' + p[5] : win ? `kd:${SC[p] || SCX[p]}:${SCX[p] ? 1 : 0}` : 'kd:' + xk(p);
+  const u = p => /^mouse/.test(p) ? 'mu:' + p[5] : win ? `ku:${SC[p] || SCX[p]}:${SCX[p] ? 1 : 0}` : 'ku:' + xk(p);
+  const pre = mods.map(d), post = mods.slice().reverse().map(u);
+  let core;
+  if (/^mwheel/.test(main)) core = ['wh:' + (main.endsWith('up') ? 120 : -120)];
+  else if (how === 'hold') core = [d(main), 'w:' + (ms || 800), u(main)];
+  else if (how === 'double') core = [d(main), 'w:50', u(main), 'w:80', d(main), 'w:50', u(main)];
+  else core = [d(main), 'w:' + (ms || 60), u(main)];
+  return [...pre, ...(pre.length ? ['w:30'] : []), ...core, ...post].join(' ');
+}
+const NL_OS_ = () => window.NL_OS || 'Windows';
+
+/* ---------- datos ---------- */
+async function load() {
+  if (CAT) return;
+  const [c, d, v] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json())));
+  CAT = c; DEF = d; VOZ = v;
+}
+const allCmds = () => [...CAT.comandos.map(x => Object.assign({}, x, ST.cmds[x.id] || {}, {f: (ST.cmds[x.id] && ST.cmds[x.id].f) || x.f})), ...ST.custom];
+const cmdById = id => allCmds().find(x => x.id === id);
+function keyOf(cmd) {
+  if (cmd.key) return {k: cmd.key, src: 'copiloto'};
+  if (!cmd.a) return {k: '', src: ''};
+  if (cmd.a in USER) return {k: USER[cmd.a], src: 'tuyo'};
+  const d = DEF.a[cmd.a];
+  return {k: d ? d.k : '', src: 'serie'};
+}
+function howOf(cmd) {
+  if (cmd.how) return cmd.how;
+  const m = (DEF.a[cmd.a] || {}).m || '';
+  return /double_tap/.test(m) ? 'double' : /delayed|hold/.test(m) && !/smart/.test(m) ? 'hold' : 'tap';
+}
+
+/* ---------- controles del jugador (actionmaps.xml) ---------- */
+function parseActionmaps(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml'), out = {};
+  if (doc.querySelector('parsererror')) throw new Error('El archivo no es un actionmaps.xml válido');
+  doc.querySelectorAll('actionmap > action').forEach(a => {
+    a.querySelectorAll('rebind').forEach(r => {
+      const i = r.getAttribute('input') || '';
+      if (/^kb\d_/.test(i)) { const k = i.replace(/^kb\d_/, '').trim(); out[a.getAttribute('name')] = k; }
+    });
+  });
+  const prof = doc.querySelector('ActionProfiles');
+  return {map: out, perfil: prof ? prof.getAttribute('profileName') : ''};
+}
+function setUser(xml, origen) {
+  const r = parseActionmaps(xml);
+  USER = r.map; AMINFO = {n: Object.keys(r.map).length, origen, perfil: r.perfil, cuando: new Date()};
+  if (listening) startListen();
+}
+const SEP = () => NL_OS_() === 'Windows' ? '\\' : '/';
+async function candidates() {
+  const s = SEP(), ch = ST.canal || 'LIVE', out = [];
+  if (ST.scDir) out.push(ST.scDir);
+  if (NL_OS_() === 'Windows') {
+    for (const dr of 'CDEFGH') for (const p of ['Program Files\\Roberts Space Industries\\StarCitizen', 'Roberts Space Industries\\StarCitizen', 'Games\\Roberts Space Industries\\StarCitizen', 'StarCitizen'])
+      out.push(dr + ':\\' + p);
+  } else {
+    const home = await Neutralino.os.getEnv('HOME');
+    for (const p of ['Games/star-citizen', '.wine', 'Games/StarCitizen', '.local/share/lutris/prefixes/star-citizen'])
+      out.push(`${home}/${p}/drive_c/Program Files/Roberts Space Industries/StarCitizen`);
+  }
+  return out.map(d => d.replace(/[\\/]+$/, '') + s + ch);
+}
+const exists = async p => { try { return await Neutralino.filesystem.getStats(p); } catch (e) { return null; } };
+async function findGame() {
+  const s = SEP();
+  for (const d of await candidates()) {
+    const am = d + s + ['user', 'client', '0', 'Profiles', 'default', 'actionmaps.xml'].join(s);
+    if (await exists(d)) return {dir: d, am};
+  }
+  return null;
+}
+async function readGame(silent) {
+  if (!NL()) return;
+  let am = ST.amPath, dir = '';
+  if (!am) { const g = await findGame(); if (g) { am = g.am; dir = g.dir; } }
+  else dir = am.split(/[\\/]user[\\/]client/i)[0];
+  if (dir) {
+    try { const man = JSON.parse(await Neutralino.filesystem.readFile(dir + SEP() + 'build_manifest.id')); GAMEVER = (man.Data && (man.Data.Branch + ' · ' + man.Data.RequestedP4ChangeNum)) || ''; } catch (e) {}
+  }
+  const st = am && await exists(am);
+  if (!st) { AMINFO = {n: 0, origen: dir ? 'Sin cambios tuyos: se usan los controles de serie' : '', falta: !dir}; amMtime = 0; return; }
+  if (st.modifiedAt === amMtime) return;
+  amMtime = st.modifiedAt;
+  setUser(await Neutralino.filesystem.readFile(am), am);
+  if (!silent) say('controles');
+  render();
+}
+function watch() {
+  clearInterval(watchT);
+  if (NL()) watchT = setInterval(() => readGame(false).catch(() => {}), 4000);
+}
+
+/* ---------- voz de la copiloto ---------- */
+let AC = null; const BUF = {};
+function unlockAudio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); }
+async function play(text) {
+  if (!ST.voz || !text) return;
+  const f = VOZ[text] || VOZ[CAT.respuestas.hecho];
+  if (!f || !AC) return;
+  try {
+    if (!BUF[f]) BUF[f] = await AC.decodeAudioData(await (await fetch('copiloto/voz/' + f)).arrayBuffer());
+    const s = AC.createBufferSource(); s.buffer = BUF[f]; s.connect(AC.destination); s.start();
+  } catch (e) {}
+}
+const say = id => play(CAT.respuestas[id]);
+
+/* ---------- ayudante (voz de Windows + teclas) ---------- */
+async function startHelper() {
+  if (helper || !NL()) return !!helper;
+  const os = NL_OS_(), tmp = await Neutralino.os.getPath('temp');
+  const name = os === 'Windows' ? 'proteodps-copiloto.ps1' : 'proteodps-copiloto.sh';
+  const path = tmp.replace(/[\\/]+$/, '') + SEP() + name;
+  const src = await (await fetch('copiloto/' + (os === 'Windows' ? 'ayudante-windows.ps1' : 'ayudante-linux.sh'))).text();
+  await Neutralino.filesystem.writeFile(path, src);
+  const cmd = os === 'Windows' ? `powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${path}"` : `bash "${path}"`;
+  helper = await Neutralino.os.spawnProcess(cmd);
+  return true;
+}
+function send(line) { if (helper) Neutralino.os.updateSpawnedProcess(helper.id, 'stdIn', line + '\n'); else if (!NL()) logSim(line); }
+function onHelper(e) {
+  const d = e.detail; if (!helper || d.id !== helper.id) return;
+  if (d.action === 'exit') { helper = null; listening = false; setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
+  if (d.action !== 'stdOut' && d.action !== 'stdErr') return;
+  hbuf += d.data; const lines = hbuf.split(/\r?\n/); hbuf = lines.pop();
+  lines.forEach(l => helperLine(l.trim()));
+}
+function helperLine(l) {
+  if (!l) return;
+  const [t, a, b] = l.split(' ');
+  if (t === 'READY') { if (NL_OS_() === 'Windows') startListen(); else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  else if (t === 'LISTENING') { listening = true; setStatus('Escuchando (' + a + '). Habla con normalidad; Star Citizen debe estar en primer plano.', 'ok'); say('hola'); render(); }
+  else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
+  else if (t === 'HEARD') heard(PHR[+b], +a);
+  else if (t === 'ERR') setStatus(l.slice(4) === 'NOXDOTOOL' ? 'Falta xdotool. Instálalo (sudo apt install xdotool) para que el copiloto pueda pulsar teclas.' : 'Error del ayudante: ' + l.slice(4), 'bad');
+}
+const META = {'eso no': 'undo', 'deshaz eso': 'undo', 'deja de escuchar': 'pause', 'silencio copiloto': 'pause', 'copiloto escucha': 'resume', 'vuelve copiloto': 'resume'};
+function startListen() {
+  PHR = [];
+  const seen = new Set();
+  allCmds().forEach(c => { if (c.off) return; c.f.forEach(f => { const k = f.toLowerCase().trim(); if (k && !seen.has(k)) { seen.add(k); PHR.push({f: k, id: c.id}); } }); });
+  Object.keys(META).forEach(f => PHR.push({f, meta: META[f]}));
+  const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(PHR.map(p => p.f)))));
+  send('LISTEN es-ES ' + b64);
+}
+
+/* ---------- ejecutar órdenes ---------- */
+function heard(p, conf) {
+  if (!p) return;
+  const ok = conf >= ST.conf;
+  if (p.meta) {
+    if (!ok) return;
+    if (p.meta === 'pause') { paused = true; say('callo'); setStatus('En pausa. Di «copiloto escucha» para volver.', 'warn'); }
+    else if (p.meta === 'resume') { paused = false; say('escucho'); setStatus('Escuchando.', 'ok'); }
+    else if (p.meta === 'undo' && !paused) undo();
+    return;
+  }
+  const entry = {t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: !ok ? 'baja' : paused ? 'pausa' : 'ok'};
+  ST.log.unshift(entry); ST.log = ST.log.slice(0, 60); save();
+  if (ok && !paused) run(p.id, entry);
+  renderLog();
+}
+function run(id, entry, depth = 0) {
+  const c = cmdById(id); if (!c || depth > 4) return false;
+  if (c.s) { c.s.forEach((x, i) => setTimeout(() => run(x, null, depth + 1), i * 700)); if (!depth) play(c.r); return true; }
+  const {k} = keyOf(c);
+  if (!k || !validKey(k)) { if (!depth) say('sintecla'); if (entry) entry.st = 'sintecla'; return false; }
+  const how = howOf(c);
+  send('KEY ' + steps(k, how, c.ms));
+  if (!depth) { play(c.r); lastRun = {id, how, t: Date.now()}; }
+  return true;
+}
+function undo() {
+  const e = ST.log.find(x => x.st === 'ok');
+  if (!lastRun || !e || Date.now() - lastRun.t > 30000) { say('noentiendo'); return; }
+  const c = cmdById(lastRun.id);
+  if (c && !c.s && lastRun.how === 'tap') send('KEY ' + steps(keyOf(c).k, 'tap'));
+  e.st = 'mal'; save(); lastRun = null; say('deshecho'); renderLog();
+}
+
+/* ---------- interfaz ---------- */
+let statusTxt = '', statusCls = 'note', filtro = '', verTodo = false, editId = null;
+function setStatus(t, cls) { statusTxt = t; statusCls = cls; const s = $c('#copSt'); if (s) { s.textContent = t; s.className = cls; } }
+function logSim(line) { setStatus('Simulación (en la web no se pulsan teclas): ' + line, 'note'); }
+const CSS = `
+#v-copiloto .cop-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+#v-copiloto .pill{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:14px;background:var(--pan2);font-size:13px;color:var(--mut)}
+#v-copiloto .pill i{width:8px;height:8px;border-radius:4px;background:var(--mut)}#v-copiloto .pill.on i{background:#7fd6a4;box-shadow:0 0 8px #7fd6a4}
+#v-copiloto .cmd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:center}
+#v-copiloto .cmd b{font-weight:600}#v-copiloto .cmd .k{font:600 13px Oxanium,sans-serif;padding:4px 8px;border:1px solid var(--line);border-radius:8px;white-space:nowrap}
+#v-copiloto .cmd .k.no{color:#ffb36b;border-color:#ffb36b66}
+#v-copiloto .cmd .f{grid-column:1/-1;font-size:13px;color:var(--mut)}
+#v-copiloto .cmd .ed{grid-column:1/-1}
+#v-copiloto .src{font-size:11px;color:var(--mut);margin-left:6px}
+#v-copiloto .lg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+#v-copiloto .lg small{color:var(--mut)}
+#v-copiloto .cat{margin:14px 0 2px;font:600 13px Oxanium,sans-serif;color:var(--acc);text-transform:uppercase;letter-spacing:.06em}
+#v-copiloto textarea,#v-copiloto input[type=text],#v-copiloto select{width:100%;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);padding:8px 10px;font:inherit}
+#v-copiloto .tbl{max-height:420px;overflow:auto;font-size:13px}#v-copiloto .tbl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+@media(min-width:1100px){#v-copiloto.on{display:grid;grid-template-columns:minmax(380px,5fr) minmax(0,7fr);gap:18px;align-items:start}}
+`;
+function render() {
+  const root = $c('#copRoot'); if (!root || !CAT) return;
+  const app = !!NL(), os = NL_OS_();
+  const ams = AMINFO ? (AMINFO.falta ? '<span class="warn">No encuentro Star Citizen. Elige su carpeta.</span>' : AMINFO.n ? `<span class="ok">${AMINFO.n} teclas tuyas leídas</span> de ${esc(AMINFO.origen)}` : esc(AMINFO.origen)) : 'Aún no se han leído tus controles.';
+  const cmds = allCmds(), cats = [...new Set(cmds.map(c => c.c || 'Mías'))];
+  const q = filtro.toLowerCase();
+  root.innerHTML = `<div class="colA">
+  <div class="card"><div class="cop-head"><div><h2 style="margin:0">Copiloto</h2><p class="note" style="margin:4px 0 0">Órdenes de voz para Star Citizen. Funciona con el juego en primer plano.</p></div>
+    <span class="pill ${listening && !paused ? 'on' : ''}"><i></i>${listening ? paused ? 'En pausa' : 'Escuchando' : 'Apagada'}</span></div>
+    <p id="copSt" class="${statusCls}">${esc(statusTxt || (app ? '' : 'Vista previa: en la web se puede configurar todo, pero solo la app de PC escucha y pulsa teclas.'))}</p>
+    <div class="row"><button class="btn pri" id="copOn">${listening || helper ? 'Reiniciar copiloto' : 'Activar copiloto'}</button>
+      ${helper ? '<button class="btn" id="copOff">Apagar</button>' : ''}
+      <button class="btn" id="copVoz" aria-pressed="${!!ST.voz}">${ST.voz ? 'Voz: sí' : 'Voz: no'}</button></div>
+    <label style="margin-top:12px">Seguridad al reconocer: <b id="copConfV">${Math.round(ST.conf * 100)} %</b>
+      <input type="range" id="copConf" min="0.3" max="0.9" step="0.05" value="${ST.conf}" style="width:100%"></label>
+    <p class="note">Más alto: se equivoca menos pero a veces no te hace caso. Di «eso no» para deshacer la última orden y «deja de escuchar» o «copiloto escucha» para pausar.</p>
+  </div>
+  <div class="card"><h2>Tus controles</h2>
+    <p class="note" style="margin-top:0">${ams}${GAMEVER ? ' · Juego: ' + esc(GAMEVER) : ''}<br>Teclas de serie de Star Citizen ${esc(DEF.ver)}. Las que cambies en el juego se leen solas cada pocos segundos.</p>
+    <div class="row">${app ? `<button class="btn" id="copDir">Elegir carpeta del juego</button><button class="btn" id="copRe">Volver a leer</button>
+      <label class="note" style="display:flex;gap:6px;align-items:center">Versión <select id="copCanal" style="width:auto">${['LIVE', 'PTU', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'].map(c => `<option ${c === ST.canal ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
+      : '<label class="btn" style="display:inline-flex;align-items:center">Cargar actionmaps.xml<input type="file" id="copFile" accept=".xml" hidden></label>'}
+      <button class="btn" id="copAll">${verTodo ? 'Ocultar' : 'Ver'} todas las teclas</button></div>
+    ${verTodo ? `<div class="tbl" style="margin-top:10px">${Object.entries(DEF.a).filter(([n, v]) => v.k || n in USER).map(([n, v]) => {
+      const k = n in USER ? USER[n] : v.k; return `<div><span>${esc(v.l)}<small class="src">${esc(n)}</small></span><span>${esc(bonito(k))}${n in USER ? '<span class="src ok">tuya</span>' : ''}</span></div>`; }).join('')}</div>` : ''}
+  </div>
+  <div class="card"><h2>Lo último que ha oído</h2><div id="copLog"></div>
+    <p class="note">Si hizo otra cosa, pulsa «Corregir» y escribe lo que dijiste: lo aprende para la próxima.</p></div>
+  </div>
+  <div class="colB"><div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Órdenes</h2><button class="btn" id="copNew">+ Nueva orden</button></div>
+    <input type="text" class="srch" id="copQ" placeholder="Buscar orden, frase o tecla" value="${esc(filtro)}" style="margin-top:10px">
+    ${editId === '__new' ? editor(null) : ''}
+    ${cats.map(cat => {
+      const L = cmds.filter(c => (c.c || 'Mías') === cat && (!q || (c.f.join(' ') + ' ' + (c.a || '') + ' ' + keyOf(c).k).toLowerCase().includes(q)));
+      if (!L.length) return '';
+      return `<div class="cat">${esc(cat)}</div>` + L.map(c => {
+        const {k, src} = c.s ? {k: '', src: ''} : keyOf(c);
+        const lab = c.s ? 'Rutina: ' + c.s.map(x => (cmdById(x) || {f: [x]}).f[0]).join(' → ') : c.a ? (DEF.a[c.a] || {}).l || c.a : 'Tecla directa';
+        return `<div class="cmd" data-id="${esc(c.id)}"><div><b>«${esc(c.f[0])}»</b>${c.off ? ' <span class="warn">(desactivada)</span>' : ''}<div class="meta">${esc(lab)}${src ? `<span class="src">${src === 'tuyo' ? 'tu tecla del juego' : src === 'copiloto' ? 'tecla del copiloto' : 'de serie'}</span>` : ''}</div></div>
+          <div class="row" style="flex-wrap:nowrap">${c.s ? '' : `<span class="k ${k ? '' : 'no'}">${esc(bonito(k))}</span>`}<button class="btn" data-run="${esc(c.id)}" title="Probar">▶</button><button class="btn" data-ed="${esc(c.id)}">Editar</button></div>
+          ${c.f.length > 1 ? `<div class="f">También: ${c.f.slice(1).map(x => '«' + esc(x) + '»').join(', ')}</div>` : ''}
+          ${editId === c.id ? editor(c) : ''}</div>`;
+      }).join('');
+    }).join('')}</div></div>`;
+  renderLog();
+}
+function editor(c) {
+  const nuevo = !c; c = c || {f: [''], c: 'Mías', how: 'tap', r: ''};
+  const how = c.s ? '' : howOf(c);
+  return `<div class="ed on card" style="background:var(--pan2);margin:10px 0;gap:10px" id="copEd">
+    <label>Frases (una por línea)<textarea id="edF" rows="3">${esc(c.f.join('\n'))}</textarea></label>
+    ${c.s ? '' : `<label>Acción del juego <select id="edA"><option value="">— Solo tecla directa —</option>${Object.entries(DEF.a).sort((a, b) => a[1].l.localeCompare(b[1].l)).map(([n, v]) => `<option value="${esc(n)}" ${n === c.a ? 'selected' : ''}>${esc(v.l)} (${esc(n)})</option>`).join('')}</select></label>
+    <div class="row"><label style="flex:1">Tecla del copiloto (vacía = la del juego)<input type="text" id="edK" value="${esc(c.key || '')}" placeholder="por ejemplo lalt+n"></label><button class="btn" id="edCap" style="align-self:flex-end">Capturar tecla</button></div>
+    <div class="row"><label>Cómo pulsar <select id="edH"><option value="tap" ${how === 'tap' ? 'selected' : ''}>Pulsar</option><option value="hold" ${how === 'hold' ? 'selected' : ''}>Mantener</option><option value="double" ${how === 'double' ? 'selected' : ''}>Doble pulsación</option></select></label>
+      <label>Milisegundos <input type="text" id="edMs" value="${esc(c.ms || '')}" placeholder="auto" style="width:7em"></label></div>`}
+    ${nuevo ? '<label>Respuesta<input type="text" id="edR" placeholder="Hecho." disabled value="La copiloto contestará «Hecho.»"></label>' : ''}
+    <div class="row"><button class="btn pri" id="edOk">Guardar</button><button class="btn" id="edNo">Cancelar</button>
+      ${nuevo ? '' : `<button class="btn" id="edOff">${c.off ? 'Activar' : 'Desactivar'}</button>${c.id.startsWith('mia_') ? '<button class="btn" id="edDel">Borrar</button>' : ST.cmds[c.id] ? '<button class="btn" id="edRst">Restablecer</button>' : ''}`}</div></div>`;
+}
+function renderLog() {
+  const el = $c('#copLog'); if (!el) return;
+  const ST_TXT = {ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
+    <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
+}
+function fixDialog(i) {
+  const e = ST.log[i]; if (!e) return;
+  const opts = allCmds().map(c => `<option value="${esc(c.id)}" ${c.id === e.id ? 'selected' : ''}>${esc(c.f[0])}</option>`).join('');
+  const el = $c('#copLog');
+  el.insertAdjacentHTML('afterbegin', `<div class="card" id="copFix" style="background:var(--pan2);display:grid;gap:10px">
+    <div>Oyó «${esc(e.f)}». ¿Qué querías?</div>
+    <label>Lo que dijiste<input type="text" id="fxF" placeholder="por ejemplo: baja el tren"></label>
+    <label>La orden que querías<select id="fxC">${opts}<option value="__none">Ninguna: no hacer nada con esa frase</option></select></label>
+    <div class="row"><button class="btn pri" id="fxOk">Aprender</button><button class="btn" id="fxNo">Cancelar</button></div></div>`);
+  $c('#fxNo').onclick = renderLog;
+  $c('#fxOk').onclick = () => {
+    const said = $c('#fxF').value.trim().toLowerCase(), id = $c('#fxC').value;
+    if (id === '__none') { const c = cmdById(e.id); if (c) patch(c, {f: c.f.filter(x => x !== e.f)}); }
+    else if (said) { const c = cmdById(id); if (c && !c.f.includes(said)) patch(c, {f: [...c.f, said]}); }
+    else if (id !== e.id) { const from = cmdById(e.id), to = cmdById(id); if (from && to) { patch(from, {f: from.f.filter(x => x !== e.f)}); patch(to, {f: [...to.f, e.f]}); } }
+    e.st = 'corregida'; save(); say('corregido'); if (listening) startListen(); render();
+  };
+}
+function patch(c, o) {
+  if (c.id.startsWith('mia_')) { Object.assign(ST.custom.find(x => x.id === c.id), o); }
+  else ST.cmds[c.id] = Object.assign(ST.cmds[c.id] || {}, o);
+  save();
+}
+function saveEditor(id) {
+  const f = $c('#edF').value.split('\n').map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (!f.length) { alert('Escribe al menos una frase.'); return; }
+  const o = {f};
+  if ($c('#edA')) {
+    o.a = $c('#edA').value || undefined; o.key = $c('#edK').value.trim().toLowerCase() || undefined;
+    o.how = $c('#edH').value; o.ms = parseInt($c('#edMs').value) || undefined;
+    if (o.key && !validKey(o.key)) { alert('No reconozco esa tecla. Usa «Capturar tecla» o escribe algo como lalt+n, f5, mouse1.'); return; }
+    if (!o.a && !o.key) { alert('Elige una acción del juego o una tecla.'); return; }
+  }
+  if (id === '__new') ST.custom.push(Object.assign({id: 'mia_' + Date.now().toString(36), c: 'Mías', r: CAT.respuestas.hecho}, o));
+  else patch(cmdById(id), o);
+  save(); editId = null; if (listening) startListen(); render();
+}
+function capture(btn) {
+  btn.textContent = 'Pulsa la tecla…';
+  const mods = new Set();
+  const kd = e => {
+    e.preventDefault(); const k = codeToKey(e.code); if (!k) return;
+    if (MODS.includes(k)) { mods.add(k); return; }
+    $c('#edK').value = [...mods, k].join('+'); end();
+  };
+  const md = e => { if (e.target === btn) return; e.preventDefault(); $c('#edK').value = [...mods, 'mouse' + (e.button + 1)].join('+'); end(); };
+  const ku = e => { const k = codeToKey(e.code); if (MODS.includes(k) && mods.size === 1 && mods.has(k)) { $c('#edK').value = k; end(); } };
+  const end = () => { removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true); removeEventListener('mousedown', md, true); btn.textContent = 'Capturar tecla'; };
+  addEventListener('keydown', kd, true); addEventListener('keyup', ku, true); setTimeout(() => addEventListener('mousedown', md, true), 50);
+}
+async function activate() {
+  unlockAudio();
+  if (!NL()) { setStatus('Vista previa: la escucha y las teclas solo funcionan en la app de PC (ProteoDPS-Windows.exe).', 'warn'); say('hola'); return; }
+  if (helper) { try { send('QUIT'); } catch (e) {} helper = null; }
+  listening = false; paused = false;
+  setStatus('Arrancando… (la primera vez tarda unos segundos)', 'note');
+  try { await readGame(true); await startHelper(); } catch (e) { setStatus('No se pudo arrancar el copiloto: ' + (e.message || e), 'bad'); }
+  render(); watch();
+}
+function bindUI() {
+  const root = $c('#copRoot');
+  root.addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'copOn') activate();
+    else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; setStatus('Copiloto apagada.', 'note'); render(); }
+    else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
+    else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
+    else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
+    else if (t.id === 'copDir') {
+      const d = await Neutralino.os.showFolderDialog('Carpeta de Star Citizen (la que contiene LIVE)');
+      if (d) { ST.scDir = d.replace(/[\\/](LIVE|PTU|EPTU|TECH-PREVIEW|HOTFIX)[\\/]?$/i, ''); ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
+    }
+    else if (t.id === 'copNew') { editId = '__new'; render(); }
+    else if (t.dataset.run) { unlockAudio(); run(t.dataset.run, null); }
+    else if (t.dataset.ed) { editId = editId === t.dataset.ed ? null : t.dataset.ed; render(); }
+    else if (t.dataset.fix) fixDialog(+t.dataset.fix);
+    else if (t.id === 'edOk') saveEditor(editId);
+    else if (t.id === 'edNo') { editId = null; render(); }
+    else if (t.id === 'edCap') capture(t);
+    else if (t.id === 'edOff') { const c = cmdById(editId); patch(c, {off: !c.off}); editId = null; if (listening) startListen(); render(); }
+    else if (t.id === 'edDel') { ST.custom = ST.custom.filter(x => x.id !== editId); save(); editId = null; render(); }
+    else if (t.id === 'edRst') { delete ST.cmds[editId]; save(); editId = null; render(); }
+  });
+  root.addEventListener('input', e => {
+    if (e.target.id === 'copQ') { filtro = e.target.value; const p = e.target.selectionStart; render(); const q = $c('#copQ'); q.focus(); q.setSelectionRange(p, p); }
+    else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
+  });
+  root.addEventListener('change', async e => {
+    if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
+    else if (e.target.id === 'copFile' && e.target.files[0]) {
+      try { setUser(await e.target.files[0].text(), e.target.files[0].name); render(); } catch (err) { setStatus(err.message, 'bad'); render(); }
+    }
+  });
+}
+
+let inited = false;
+window.Copiloto = {
+  async render() {
+    if (!inited) {
+      inited = true;
+      const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+      $c('#copRoot').innerHTML = '<p class="empty">Cargando copiloto…</p>';
+      await load(); bindUI();
+      if (NL()) { Neutralino.events.on('spawnedProcess', onHelper); readGame(true).then(render).catch(() => {}); watch(); }
+    }
+    render();
+  },
+  _test: {parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
+};
+})();

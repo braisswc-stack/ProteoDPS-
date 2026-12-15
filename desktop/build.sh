@@ -10,7 +10,8 @@ cd "$(dirname "$0")"
 ZIP=${1:?Pasa la ruta del zip de binarios de Neutralinojs}
 rm -rf resources bin dist .tmp && mkdir -p resources bin
 cp ../docs/index.html ../docs/data.json resources/
-cp -r ../docs/logos ../docs/icons resources/
+cp -r ../docs/logos ../docs/icons ../docs/copiloto resources/
+mkdir -p resources/js && cp vendor/neutralino.js resources/js/
 unzip -q -o "$ZIP" neutralino-win_x64.exe neutralino-linux_x64 -d bin
 chmod +x bin/neutralino-linux_x64
 npx --yes @neutralinojs/neu@11.8.0 build --embed-resources

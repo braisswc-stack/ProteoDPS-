@@ -44,6 +44,16 @@ Un único archivo de unos 5 MB, sin instalar ni descomprimir: la app va dentro y
 
 Para compilar: `desktop/build.sh RUTA/neutralinojs-v6.11.0.zip` (necesita Node.js). Deja los ejecutables en `dist-pc/`.
 
+### Copiloto de voz (solo app de PC)
+
+En la app de PC hay una pestaña **Copiloto**: órdenes de voz en español para Star Citizen («enciende la nave», «tren de aterrizaje», «abre el hangar», «salto cuántico», «energía a los escudos», «recarga»…) con respuestas de una voz de droide propia.
+
+- **Lee tus controles** del juego: busca la carpeta de Star Citizen, lee `LIVE\user\client\0\Profiles\default\actionmaps.xml` y lo vuelve a leer solo cada pocos segundos si cambias algo en el juego. Lo que no hayas cambiado usa las teclas de serie (`docs/copiloto/controles.json`, sacadas de `defaultProfile.xml` de Data.p4k con `copiloto/generar_catalogo.py`). Solo lee archivos de configuración; nunca la memoria del juego.
+- **Pulsa las teclas** como un teclado (SendInput con códigos de exploración en Windows, igual que VoiceAttack; xdotool en Linux).
+- **Reconoce la voz** con el motor de Windows (System.Speech, sin internet). Hace falta tener instalado el reconocimiento de voz en español: Configuración → Hora e idioma → Idioma → Español (España) → Opciones → Reconocimiento de voz. En Linux aún no hay reconocimiento de voz: las órdenes se lanzan desde la lista.
+- **Aprende:** «Corregir» en lo último que ha oído añade la frase que dijiste a la orden correcta; cada orden se puede editar (frases, acción del juego, tecla, mantener o doble pulsación) y se pueden crear órdenes nuevas para cualquier acción del juego. Di «eso no» para deshacer la última orden.
+- La voz se genera con `copiloto/voz/generar_voz.py` (Piper es_ES + efectos). Los audios están en `docs/copiloto/voz/`.
+
 ### Instalar en Android
 
 1. Descarga `ProteoDPS.apk` (desde la página de GitHub Pages: `https://braisswc-stack.github.io/ProteoDPS-/ProteoDPS.apk`, o desde la carpeta `docs` del repositorio).

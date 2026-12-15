@@ -1,0 +1,697 @@
+{
+ "respuestas": {
+  "hola": "Copiloto en línea. ¿Qué quieres?",
+  "escucho": "Escuchando.",
+  "callo": "Me callo. Llámame si me necesitas.",
+  "sintecla": "No tienes tecla para eso. Asígnala en el copiloto.",
+  "corregido": "Corregido. Que no se repita.",
+  "deshecho": "Deshecho. De nada.",
+  "noentiendo": "No te he entendido.",
+  "confirma": "¿Seguro? Repítelo.",
+  "controles": "Controles actualizados.",
+  "hecho": "Hecho."
+ },
+ "comandos": [
+  {
+   "id": "listo",
+   "c": "Nave",
+   "f": [
+    "enciende la nave",
+    "prepara la nave",
+    "arranca la nave",
+    "listos para volar",
+    "sistemas en línea"
+   ],
+   "a": "v_flightready",
+   "r": "Sistemas en línea. No me hagas esperar."
+  },
+  {
+   "id": "energia",
+   "c": "Nave",
+   "f": [
+    "energía",
+    "alterna la energía",
+    "corta la energía"
+   ],
+   "a": "v_power_toggle",
+   "r": "Energía."
+  },
+  {
+   "id": "propulsores",
+   "c": "Nave",
+   "f": [
+    "propulsores",
+    "alterna los propulsores"
+   ],
+   "a": "v_power_toggle_thrusters",
+   "r": "Propulsores."
+  },
+  {
+   "id": "escudos",
+   "c": "Nave",
+   "f": [
+    "escudos",
+    "alterna los escudos"
+   ],
+   "a": "v_power_toggle_shields",
+   "r": "Escudos."
+  },
+  {
+   "id": "armas_on",
+   "c": "Nave",
+   "f": [
+    "sistemas de armas",
+    "alterna las armas"
+   ],
+   "a": "v_power_toggle_weapons",
+   "r": "Armas."
+  },
+  {
+   "id": "luces",
+   "c": "Nave",
+   "f": [
+    "luces",
+    "enciende las luces",
+    "apaga las luces"
+   ],
+   "a": "v_lights",
+   "r": "Luces."
+  },
+  {
+   "id": "nocturna",
+   "c": "Nave",
+   "f": [
+    "visión nocturna"
+   ],
+   "a": "v_light_amplification_toggle",
+   "r": "Visión nocturna."
+  },
+  {
+   "id": "tren",
+   "c": "Vuelo",
+   "f": [
+    "tren de aterrizaje",
+    "saca el tren",
+    "recoge el tren",
+    "baja el tren",
+    "sube el tren"
+   ],
+   "a": "v_toggle_landing_system",
+   "r": "Tren de aterrizaje."
+  },
+  {
+   "id": "autoland",
+   "c": "Vuelo",
+   "f": [
+    "aterrizaje automático",
+    "aterriza tú"
+   ],
+   "a": "v_autoland",
+   "how": "hold",
+   "ms": 900,
+   "r": "Aterrizando. Otra vez yo."
+  },
+  {
+   "id": "hangar",
+   "c": "Vuelo",
+   "f": [
+    "abre el hangar",
+    "pide hangar",
+    "pide permiso de aterrizaje",
+    "solicita aterrizaje",
+    "llama a control"
+   ],
+   "a": "v_atc_request",
+   "r": "Solicitando a control. Espera."
+  },
+  {
+   "id": "atraque",
+   "c": "Vuelo",
+   "f": [
+    "solicita atraque",
+    "modo atraque",
+    "atraca"
+   ],
+   "a": "v_toggle_docking_request",
+   "r": "Solicitando atraque."
+  },
+  {
+   "id": "vtol",
+   "c": "Vuelo",
+   "f": [
+    "modo vertical",
+    "vtol"
+   ],
+   "a": "v_vtol_toggle",
+   "r": "VTOL."
+  },
+  {
+   "id": "desacoplado",
+   "c": "Vuelo",
+   "f": [
+    "modo desacoplado",
+    "desacopla",
+    "acopla"
+   ],
+   "a": "v_ifcs_vector_decoupling_toggle",
+   "r": "Desacoplado."
+  },
+  {
+   "id": "freno",
+   "c": "Vuelo",
+   "f": [
+    "frena",
+    "freno espacial",
+    "para la nave"
+   ],
+   "a": "v_space_brake",
+   "how": "hold",
+   "ms": 1500,
+   "r": "Frenando."
+  },
+  {
+   "id": "modo",
+   "c": "Vuelo",
+   "f": [
+    "modo cuántico",
+    "modo navegación",
+    "modo combate",
+    "cambia de modo"
+   ],
+   "a": "v_master_mode_cycle_long",
+   "how": "hold",
+   "ms": 900,
+   "r": "Modo cambiado."
+  },
+  {
+   "id": "cuantico",
+   "c": "Vuelo",
+   "f": [
+    "salto cuántico",
+    "activa el cuántico",
+    "salta"
+   ],
+   "a": "v_toggle_qdrive_engagement",
+   "how": "hold",
+   "ms": 1600,
+   "r": "Salto cuántico. Agárrate."
+  },
+  {
+   "id": "puertas",
+   "c": "Vuelo",
+   "f": [
+    "puertas",
+    "abre las puertas",
+    "cierra las puertas"
+   ],
+   "a": "v_toggle_all_doors",
+   "r": "Puertas."
+  },
+  {
+   "id": "bloqueo",
+   "c": "Vuelo",
+   "f": [
+    "bloquea las puertas",
+    "cierra con llave"
+   ],
+   "a": "v_lock_all_doors",
+   "r": "Puertas bloqueadas."
+  },
+  {
+   "id": "desbloqueo",
+   "c": "Vuelo",
+   "f": [
+    "desbloquea las puertas"
+   ],
+   "a": "v_unlock_all_doors",
+   "r": "Puertas desbloqueadas."
+  },
+  {
+   "id": "amarres",
+   "c": "Vuelo",
+   "f": [
+    "amarres",
+    "bloquea la carga",
+    "anclajes de carga"
+   ],
+   "a": "v_toggle_all_portlocks",
+   "r": "Amarres."
+  },
+  {
+   "id": "emergencia",
+   "c": "Vuelo",
+   "f": [
+    "salida de emergencia"
+   ],
+   "a": "v_emergency_exit",
+   "r": "Fuera. Corre."
+  },
+  {
+   "id": "eyeccion",
+   "c": "Vuelo",
+   "f": [
+    "eyección confirmada"
+   ],
+   "a": "v_eject",
+   "how": "hold",
+   "ms": 600,
+   "r": "Eyección. Ha sido un placer. Mentira."
+  },
+  {
+   "id": "escaneo",
+   "c": "Sensores",
+   "f": [
+    "modo escaneo",
+    "escáner"
+   ],
+   "a": "v_toggle_scan_mode",
+   "r": "Escáner."
+  },
+  {
+   "id": "ping",
+   "c": "Sensores",
+   "f": [
+    "ping",
+    "lanza un ping"
+   ],
+   "a": "v_invoke_ping",
+   "how": "hold",
+   "ms": 700,
+   "r": "Ping."
+  },
+  {
+   "id": "mineria",
+   "c": "Sensores",
+   "f": [
+    "modo minería",
+    "modo salvamento",
+    "modo repostaje"
+   ],
+   "a": "v_toggle_mining_mode",
+   "r": "Modo cambiado."
+  },
+  {
+   "id": "cardan",
+   "c": "Combate",
+   "f": [
+    "cardán",
+    "bloquea el cardán",
+    "gimbal"
+   ],
+   "a": "v_weapon_gimbals_state_toggle",
+   "r": "Cardán."
+  },
+  {
+   "id": "bengalas",
+   "c": "Combate",
+   "f": [
+    "bengalas",
+    "lanza señuelos",
+    "señuelos"
+   ],
+   "a": "v_weapon_countermeasure_decoy_launch",
+   "r": "Señuelos fuera."
+  },
+  {
+   "id": "ruido",
+   "c": "Combate",
+   "f": [
+    "ruido",
+    "lanza ruido",
+    "contramedidas de ruido"
+   ],
+   "a": "v_weapon_countermeasure_noise_launch",
+   "r": "Ruido fuera."
+  },
+  {
+   "id": "misiles_mas",
+   "c": "Combate",
+   "f": [
+    "más misiles",
+    "añade un misil"
+   ],
+   "a": "v_weapon_increase_max_missiles",
+   "r": "Más misiles."
+  },
+  {
+   "id": "autofijar",
+   "c": "Combate",
+   "f": [
+    "fijación automática"
+   ],
+   "a": "v_auto_targeting_toggle_long",
+   "how": "hold",
+   "ms": 900,
+   "r": "Fijación automática."
+  },
+  {
+   "id": "hostil",
+   "c": "Combate",
+   "f": [
+    "siguiente hostil",
+    "objetivo hostil",
+    "busca enemigos"
+   ],
+   "a": "v_target_cycle_hostile_fwd",
+   "r": "Hostil marcado."
+  },
+  {
+   "id": "atacante",
+   "c": "Combate",
+   "f": [
+    "quién me ataca",
+    "siguiente atacante"
+   ],
+   "a": "v_target_cycle_attacker_fwd",
+   "r": "Ese te está disparando."
+  },
+  {
+   "id": "subsistema",
+   "c": "Combate",
+   "f": [
+    "subsistema",
+    "apunta a los componentes",
+    "siguiente componente"
+   ],
+   "a": "v_target_cycle_subitem_fwd",
+   "r": "Subsistema."
+  },
+  {
+   "id": "soltar",
+   "c": "Combate",
+   "f": [
+    "suelta el objetivo",
+    "desbloquea el objetivo"
+   ],
+   "a": "v_target_unlock",
+   "r": "Objetivo libre."
+  },
+  {
+   "id": "llamar",
+   "c": "Combate",
+   "f": [
+    "llama al objetivo",
+    "comunica con el objetivo"
+   ],
+   "a": "v_target_hail",
+   "r": "Llamando. Que conteste él."
+  },
+  {
+   "id": "torreta1",
+   "c": "Combate",
+   "f": [
+    "torreta uno"
+   ],
+   "a": "v_enter_remote_turret_1",
+   "r": "Torreta uno."
+  },
+  {
+   "id": "torreta2",
+   "c": "Combate",
+   "f": [
+    "torreta dos"
+   ],
+   "a": "v_enter_remote_turret_2",
+   "r": "Torreta dos."
+  },
+  {
+   "id": "torreta3",
+   "c": "Combate",
+   "f": [
+    "torreta tres"
+   ],
+   "a": "v_enter_remote_turret_3",
+   "r": "Torreta tres."
+  },
+  {
+   "id": "e_armas",
+   "c": "Pantallas",
+   "f": [
+    "energía a las armas",
+    "más energía a las armas"
+   ],
+   "a": "v_engineering_assignment_weapons_increase",
+   "r": "Energía a armas."
+  },
+  {
+   "id": "e_motores",
+   "c": "Pantallas",
+   "f": [
+    "energía a los motores",
+    "más energía a los motores"
+   ],
+   "a": "v_engineering_assignment_engine_increase",
+   "r": "Energía a motores."
+  },
+  {
+   "id": "e_escudos",
+   "c": "Pantallas",
+   "f": [
+    "energía a los escudos",
+    "más energía a los escudos"
+   ],
+   "a": "v_engineering_assignment_shields_increase",
+   "r": "Energía a escudos."
+  },
+  {
+   "id": "e_armas_max",
+   "c": "Pantallas",
+   "f": [
+    "máxima energía a las armas",
+    "todo a las armas"
+   ],
+   "a": "v_engineering_assignment_weapons_max",
+   "how": "hold",
+   "ms": 800,
+   "r": "Todo a armas."
+  },
+  {
+   "id": "e_motores_max",
+   "c": "Pantallas",
+   "f": [
+    "máxima energía a los motores",
+    "todo a los motores"
+   ],
+   "a": "v_engineering_assignment_engine_max",
+   "how": "hold",
+   "ms": 800,
+   "r": "Todo a motores."
+  },
+  {
+   "id": "e_escudos_max",
+   "c": "Pantallas",
+   "f": [
+    "máxima energía a los escudos",
+    "todo a los escudos"
+   ],
+   "a": "v_engineering_assignment_shields_max",
+   "how": "hold",
+   "ms": 800,
+   "r": "Todo a escudos."
+  },
+  {
+   "id": "e_reset",
+   "c": "Pantallas",
+   "f": [
+    "reparte la energía",
+    "equilibra la energía",
+    "restablece la energía"
+   ],
+   "a": "v_engineering_assignment_reset",
+   "r": "Energía equilibrada."
+  },
+  {
+   "id": "pantalla_sig",
+   "c": "Pantallas",
+   "f": [
+    "siguiente pantalla",
+    "cambia la pantalla"
+   ],
+   "a": "v_mfd_interact_cycle_forwards_short",
+   "r": "Pantalla."
+  },
+  {
+   "id": "pantalla_ant",
+   "c": "Pantallas",
+   "f": [
+    "pantalla anterior"
+   ],
+   "a": "v_mfd_interact_cycle_backwards_short",
+   "r": "Pantalla."
+  },
+  {
+   "id": "camara",
+   "c": "Pantallas",
+   "f": [
+    "cambia la cámara",
+    "tercera persona",
+    "primera persona"
+   ],
+   "a": "v_view_cycle_fwd",
+   "r": "Cámara."
+  },
+  {
+   "id": "mobiglas",
+   "c": "Interfaz",
+   "f": [
+    "mobiglas",
+    "abre el mobiglas",
+    "cierra el mobiglas"
+   ],
+   "a": "mobiglas",
+   "r": "MobiGlas."
+  },
+  {
+   "id": "mapa",
+   "c": "Interfaz",
+   "f": [
+    "mapa estelar",
+    "abre el mapa",
+    "cierra el mapa"
+   ],
+   "a": "v_starmap",
+   "r": "Mapa estelar."
+  },
+  {
+   "id": "asiento",
+   "c": "Personaje",
+   "f": [
+    "sal del asiento",
+    "levántate"
+   ],
+   "a": "pl_exit",
+   "how": "hold",
+   "ms": 1000,
+   "r": "Fuera del asiento."
+  },
+  {
+   "id": "principal",
+   "c": "Personaje",
+   "f": [
+    "arma principal",
+    "fusil"
+   ],
+   "a": "select_primary_pit",
+   "r": "Arma principal."
+  },
+  {
+   "id": "secundaria",
+   "c": "Personaje",
+   "f": [
+    "arma secundaria"
+   ],
+   "a": "select_secondary_pit",
+   "r": "Arma secundaria."
+  },
+  {
+   "id": "pistola",
+   "c": "Personaje",
+   "f": [
+    "pistola"
+   ],
+   "a": "select_sidearm_pit",
+   "r": "Pistola."
+  },
+  {
+   "id": "cuchillo",
+   "c": "Personaje",
+   "f": [
+    "cuchillo"
+   ],
+   "a": "select_meleeweapon_pit",
+   "r": "Cuchillo. Qué valiente."
+  },
+  {
+   "id": "granada",
+   "c": "Personaje",
+   "f": [
+    "granada",
+    "accesorio"
+   ],
+   "a": "select_gadget_pit",
+   "r": "Granada."
+  },
+  {
+   "id": "punos",
+   "c": "Personaje",
+   "f": [
+    "puños",
+    "desarmado"
+   ],
+   "a": "selectUnarmedCombat",
+   "r": "A puñetazos. Tú sabrás."
+  },
+  {
+   "id": "recarga",
+   "c": "Personaje",
+   "f": [
+    "recarga"
+   ],
+   "a": "reload",
+   "r": "Recargando."
+  },
+  {
+   "id": "enfunda",
+   "c": "Personaje",
+   "f": [
+    "guarda el arma",
+    "enfunda"
+   ],
+   "a": "holster",
+   "how": "hold",
+   "ms": 700,
+   "r": "Arma guardada."
+  },
+  {
+   "id": "fuego",
+   "c": "Personaje",
+   "f": [
+    "modo de disparo"
+   ],
+   "a": "weapon_change_firemode",
+   "r": "Modo de disparo."
+  },
+  {
+   "id": "linterna",
+   "c": "Personaje",
+   "f": [
+    "linterna"
+   ],
+   "a": "toggle_flashlight",
+   "r": "Linterna."
+  },
+  {
+   "id": "casco",
+   "c": "Personaje",
+   "f": [
+    "casco",
+    "ponte el casco",
+    "quítate el casco"
+   ],
+   "a": "toggleEquipHelmet",
+   "r": "Casco."
+  },
+  {
+   "id": "visor",
+   "c": "Personaje",
+   "f": [
+    "limpia el visor"
+   ],
+   "a": "visor_wipe",
+   "r": "Visor limpio. Más o menos."
+  },
+  {
+   "id": "despegue",
+   "c": "Rutinas",
+   "f": [
+    "preparación de despegue",
+    "prepárate para despegar"
+   ],
+   "s": [
+    "listo",
+    "luces"
+   ],
+   "r": "Todo listo. Despega de una vez."
+  }
+ ]
+}
