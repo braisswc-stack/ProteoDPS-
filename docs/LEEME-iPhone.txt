@@ -1,0 +1,21 @@
+ProteoDPS para iPhone y iPad
+============================
+
+En iPhone no existe un archivo instalable como el APK de Android: Apple solo
+deja instalar apps desde la App Store. ProteoDPS se instala como app web, y
+para eso esta carpeta tiene que estar publicada en una dirección https.
+
+1. Publica la carpeta (gratis):
+   - En un ordenador, descomprime este zip.
+   - Entra en https://app.netlify.com/drop y arrastra la carpeta ProteoDPS-iPhone
+     a la página. Te da una dirección https al momento.
+   - Para que la dirección no caduque, crea una cuenta gratuita cuando te lo pida.
+
+2. Instálala en el iPhone:
+   - Abre esa dirección en Safari.
+   - Pulsa Compartir (el cuadrado con la flecha) y luego «Añadir a pantalla de inicio».
+   - Aparece el icono de ProteoDPS. Se abre a pantalla completa y funciona sin
+     conexión después de abrirla una vez.
+
+Tus datos se guardan solo en el iPhone. Para pasarlos de otro móvil, usa
+«Copiar copia de seguridad» en la pestaña Hangar.
