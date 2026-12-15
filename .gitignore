@@ -4,7 +4,6 @@
 *.idsig
 android/build/
 android/assets/
-desktop/build/
-desktop/dist/
 node_modules/
 __pycache__/
+dist-pc/

@@ -1,28 +1,23 @@
 #!/bin/bash
-# Empaqueta ProteoDPS para PC a partir de los zips oficiales de Electron.
-#   ./build.sh RUTA/electron-vX-win32-x64.zip RUTA/electron-vX-linux-x64.zip
-# Descárgalos de https://github.com/electron/electron/releases (comprueba SHASUMS256.txt).
-# Para el icono del .exe hace falta Node con: npm i resedit pe-library  (NODE_PATH apuntando a ese node_modules)
+# Compila ProteoDPS para PC con Neutralinojs: un único ejecutable (~3 MB) con la app dentro.
+# Usa el navegador del sistema (WebView2 en Windows 10/11, WebKitGTK en Linux).
+#
+#   ./build.sh RUTA/neutralinojs-v6.11.0.zip
+# El zip de binarios está en https://github.com/neutralinojs/neutralinojs/releases
+# Necesita Node.js (usa «npx @neutralinojs/neu»).
 set -euo pipefail
 cd "$(dirname "$0")"
-VER=$(node -p "require('./package.json').version")
-rm -rf build dist && mkdir -p build/app/web dist
-cp main.js package.json icon.png build/app/
-cp ../docs/index.html ../docs/data.json build/app/web/
-cp -r ../docs/logos ../docs/icons build/app/web/
-for z in "$@"; do
-  case "$z" in
-    *win32-x64*) plat=Windows-x64; exe=electron.exe; new=ProteoDPS.exe ;;
-    *linux-x64*) plat=Linux-x64;   exe=electron;     new=proteodps ;;
-    *) echo "No sé qué plataforma es $z"; exit 1 ;;
-  esac
-  d=build/ProteoDPS-$plat
-  mkdir -p "$d" && unzip -q "$z" -d "$d"
-  rm -f "$d/resources/default_app.asar"
-  cp -r build/app "$d/resources/app"
-  mv "$d/$exe" "$d/$new"
-  [ "$plat" = Windows-x64 ] && node seticon.js "$d/$new" icon.ico "$VER"
-  [ "$plat" = Linux-x64 ] && chmod +x "$d/$new"
-  (cd build && zip -qry "../dist/ProteoDPS-$VER-$plat.zip" "ProteoDPS-$plat")
-  ls -la "dist/ProteoDPS-$VER-$plat.zip"
-done
+ZIP=${1:?Pasa la ruta del zip de binarios de Neutralinojs}
+rm -rf resources bin dist .tmp && mkdir -p resources bin
+cp ../docs/index.html ../docs/data.json resources/
+cp -r ../docs/logos ../docs/icons resources/
+unzip -q -o "$ZIP" neutralino-win_x64.exe neutralino-linux_x64 -d bin
+chmod +x bin/neutralino-linux_x64
+npx --yes @neutralinojs/neu@11.8.0 build --embed-resources
+VER=$(node -p "require('./neutralino.config.json').version")
+mkdir -p ../dist-pc
+cp dist/ProteoDPS/ProteoDPS-win_x64.exe "../dist-pc/ProteoDPS-$VER-Windows.exe"
+cp dist/ProteoDPS/ProteoDPS-linux_x64 "../dist-pc/ProteoDPS-$VER-Linux"
+chmod +x "../dist-pc/ProteoDPS-$VER-Linux"
+rm -rf resources bin dist .tmp
+ls -la ../dist-pc

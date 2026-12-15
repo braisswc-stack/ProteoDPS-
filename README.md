@@ -12,25 +12,37 @@ Qué hace:
 - **Armas:** lista completa con filtros, y armas propias o modificadas.
 - **Comparar:** tus configuraciones lado a lado.
 
-## Dos versiones
+## Compartir con amigos: un solo enlace
+
+**https://braisswc-stack.github.io/ProteoDPS-/**
+
+Mándales ese enlace. La web detecta el dispositivo y el botón **«Instalar»** (arriba a la derecha) muestra solo lo que hace falta:
+
+- **Android:** un botón descarga la app (APK) y tres pasos para instalarla.
+- **iPhone y iPad:** tres pasos en Safari («Compartir» → «Añadir a pantalla de inicio»). Funciona sin conexión.
+- **PC:** descarga un único `.exe` para Windows (o el ejecutable para Linux), o se usa directamente en el navegador.
+
+En PC la web usa un diseño de dos columnas: la nave y su DPS a la izquierda, y armas, torretas, misiles y componentes a la derecha.
+
+## Versiones
 
 | | Android | iPhone y iPad | PC | Web |
 |---|---|---|---|---|
-| Qué es | App nativa (APK) | App web instalable (PWA) | App de escritorio (Electron) | Página web |
-| Dónde está | `docs/ProteoDPS.apk` | `docs/` con GitHub Pages | Releases (zips de Windows y Linux) | `docs/` con GitHub Pages |
+| Qué es | App nativa (APK) | App web instalable (PWA) | Un solo ejecutable (Neutralinojs) | Página web |
+| Descarga | `docs/ProteoDPS.apk` | el enlace de arriba | `docs/ProteoDPS-Windows.exe` y `docs/ProteoDPS-Linux` | el enlace de arriba |
 | Código | `android/` + `docs/` | `docs/` | `desktop/` + `docs/` | `docs/` |
 
 Todas usan la misma app (`docs/index.html` y `docs/data.json`), así que funcionan igual.
 
 ### PC (Windows y Linux)
 
-App de escritorio hecha con Electron, en `desktop/`. Los zips ya compilados se publican en **Releases** del repositorio porque pesan más de 100 MB (el límite de GitHub para archivos dentro del repositorio).
+Un único archivo de unos 5 MB, sin instalar ni descomprimir: la app va dentro y usa el navegador integrado del sistema, así que no incluye ningún motor.
 
-- **Windows:** descomprime `ProteoDPS-1.8.0-Windows-x64.zip` y abre `ProteoDPS.exe`. No necesita instalación. La primera vez, Windows SmartScreen puede avisar porque el programa no está firmado: pulsa «Más información» y luego «Ejecutar de todas formas».
-- **Linux:** descomprime `ProteoDPS-1.8.0-Linux-x64.zip` y ejecuta `proteodps`.
-- **Alternativa sin descargar nada:** abre la versión web en Chrome o Edge y pulsa el icono «Instalar» de la barra de direcciones.
+- **Windows 10/11:** descarga `ProteoDPS-Windows.exe` y ábrelo. Usa WebView2, que ya viene con Windows. La primera vez, SmartScreen puede avisar porque el programa no está firmado: pulsa «Más información» y luego «Ejecutar de todas formas».
+- **Linux:** descarga `ProteoDPS-Linux`, dale permiso de ejecución (`chmod +x`) y ábrelo. Necesita WebKitGTK (`libwebkit2gtk-4.1-0`).
+- Tus datos se guardan en el propio PC y se conservan entre versiones.
 
-Para compilar: `desktop/build.sh` con los zips oficiales de Electron (ver los comentarios del script).
+Para compilar: `desktop/build.sh RUTA/neutralinojs-v6.11.0.zip` (necesita Node.js). Deja los ejecutables en `dist-pc/`.
 
 ### Instalar en Android
 

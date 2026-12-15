@@ -1,9 +1,0 @@
-{
-  "name": "proteodps",
-  "productName": "ProteoDPS",
-  "version": "1.8.0",
-  "description": "Calculadora de DPS no oficial para naves de Star Citizen",
-  "main": "main.js",
-  "license": "UNLICENSED",
-  "private": true
-}
