@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ProteoDPS">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="theme-color" content="#10171a">
+<title>ProteoDPS</title>
+<meta name="claude:search" content="ProteoDPS es una calculadora de DPS no oficial para naves de Star Citizen, pensada para el móvil, con datos extraídos de los archivos del juego. Se elige una de más de 200 naves, se cambian las armas de cada anclaje y se ve el DPS en ráfaga o sostenido, el daño por disparo, el reparto energía, balístico y distorsión, y el tiempo para destruir otra nave real con escudo, blindaje y casco. Permite cambiar escudos, plantas de energía, refrigeradores, motores cuánticos y radares con comprobación de compatibilidad y balance de energía y refrigeración. Respeta el tamaño exacto de cada anclaje y las armas exclusivas de cada nave. Tiene un hangar personal para apuntar las naves compradas con dinero real o dentro del juego, con seguro, precio y configuraciones guardadas por nave, y copia de seguridad. Incluye base de datos de armas, armas propias y comparación de equipamientos. Cada nave tiene una presentación con su nombre, fabricante, función y medidas, y el usuario puede añadir su propia imagen o captura de la nave. Estilo HUD oscuro de cabina.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#10171a;--pan:#172126;--pan2:#1e2a30;--line:#2a3940;--ink:#e9eef0;--mut:#93a5ad;--acc:#ff6a3d;--en:#5cc8f2;--ph:#d9a066;--di:#b892ff}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+html{scroll-padding-bottom:90px}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.num{font-family:Oxanium,Inter,sans-serif}
+h1{font-size:clamp(24px,6vw,34px);line-height:1.05;margin:0;font-weight:700}
+h2{font-size:20px;margin:0 0 12px;font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left)) calc(96px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right))}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:env(safe-area-inset-top);margin-bottom:14px;flex-wrap:wrap}
+header p{margin:2px 0 0;color:var(--mut);font-size:13px}
+section{display:none}section.on{display:block}
+.card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:center;background:radial-gradient(120% 90% at 20% 10%,#1f3038,var(--pan) 70%)}
+@media(max-width:620px){.hero{grid-template-columns:1fr}}
+.pres{position:relative;aspect-ratio:16/10;border-radius:12px;overflow:hidden;background:radial-gradient(1.5px 1.5px at 12% 22%,#fff8,transparent),radial-gradient(1px 1px at 33% 68%,#fff7,transparent),radial-gradient(1.5px 1.5px at 58% 14%,#fffa,transparent),radial-gradient(1px 1px at 77% 41%,#fff6,transparent),radial-gradient(1px 1px at 88% 78%,#fff8,transparent),radial-gradient(1px 1px at 22% 88%,#fff6,transparent),radial-gradient(120% 90% at 85% 20%,#2a4a58 0,transparent 55%),radial-gradient(90% 70% at 10% 100%,#3a2018 0,transparent 60%),#0b1215;background-size:cover;background-position:center}
+.pres.has{background-color:#0b1215}
+.plogo{position:absolute;top:12px;right:12px;max-width:34%;max-height:30%;object-fit:contain;filter:drop-shadow(0 1px 3px #000a)}
+#pkList h4 img{height:22px;max-width:90px;object-fit:contain;vertical-align:middle;margin-right:8px}
+.thumb.lg{background-size:70%;background-repeat:no-repeat}
+.pcap{position:absolute;inset:auto 0 0 0;padding:40px 14px 12px;background:linear-gradient(transparent,#000c)}
+.pcap h2{margin:0;font-size:clamp(22px,5.5vw,30px);line-height:1.05;color:#fff}
+.pcap p{margin:4px 0 0;font-size:13px;color:#d5dee2}
+.thumb{width:72px;aspect-ratio:16/10;border-radius:8px;background:#0b1215 center/cover;flex:none}
+.big{font-size:clamp(48px,14vw,76px);line-height:1;font-weight:700;color:var(--acc)}
+.big small{font-size:18px;color:var(--mut);font-weight:500;margin-left:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.stats div{background:var(--pan2);border-radius:10px;padding:8px 10px}
+.stats b{display:block;font:600 20px Oxanium,sans-serif}
+.stats span,.lab{font-size:13px;color:var(--mut)}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--pan2);margin:6px 0}
+.bar i{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut)}
+.leg b{font-weight:600}
+.e{color:var(--en)}.p{color:var(--ph)}.d{color:var(--di)}
+.hp{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.hp:first-of-type{border-top:0}
+@media(max-width:560px){.hp{grid-template-columns:auto auto minmax(0,1fr)}.hp select{grid-column:1/-1;grid-row:2}.hp>.row{justify-self:end}}
+.sz:disabled{opacity:.7;cursor:default}.sz{min-width:52px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);font:700 16px Oxanium,sans-serif;cursor:pointer}
+.kd{font-size:13px;color:var(--mut);padding:0 4px}
+.kd.t{color:var(--di)}
+.hp .v{font:600 15px Oxanium,sans-serif;text-align:right;min-width:62px}
+.hp .v small{display:block;max-width:76px;margin-left:auto;line-height:1.2;font:12px Inter,sans-serif;color:var(--mut)}
+.hp.off{opacity:.45}.hp .pk b{white-space:normal;line-height:1.2}
+.tg{border-top:1px solid var(--line)}.tg>summary{list-style:none;cursor:pointer;display:flex;gap:10px;align-items:center;padding:12px 0;min-height:44px}.tg>summary::-webkit-details-marker{display:none}
+.tg>summary::before{content:'';width:8px;height:8px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform .15s;flex:none}.tg[open]>summary::before{transform:rotate(45deg)}
+.tg>summary span{flex:1;min-width:0}.tg>summary small{display:block;color:var(--mut);font-size:13px}.tg>summary b.num{font:600 16px Oxanium,sans-serif}
+#hps .hp,.tg .hp{grid-template-columns:auto minmax(0,1fr) auto}.hp>.row{justify-self:end}.tg:not(.on) summary b.num{color:var(--mut)}
+.tg .in{padding-left:14px;border-left:2px solid var(--line);margin:0 0 10px 3px}.tg .in .hp:first-child{border-top:0}
+.mpr{padding:10px 0;border-top:1px solid var(--line)}.mpr .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:6px}
+@media(max-width:560px){.mpr .row2{grid-template-columns:1fr}}
+.mpr .hd{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mut)}.mpr .hd b{color:var(--ink);font:600 15px Oxanium,sans-serif}
+.sig{font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;border:1px solid var(--line)}.sig.IR{color:#ff8a5c}.sig.EM{color:#6cc6ff}.sig.CS{color:#c7a6ff}
+.del{width:36px;height:44px;border:0;background:none;color:var(--mut);font-size:22px;cursor:pointer}
+select,input{font:16px Inter,sans-serif;color:var(--ink);background:var(--pan2);border:1px solid var(--line);border-radius:10px;height:44px;padding:0 10px;width:100%}
+input[type=range]{padding:0;accent-color:var(--acc);background:none;border:0}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);margin:0}
+button{font:inherit}
+.btn{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);font-weight:600;cursor:pointer}
+label.btn{display:inline-flex;align-items:center;color:var(--ink);font-size:16px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#1a0d08}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:13px;color:var(--mut)}
+label>input,label>select{margin-top:4px;color:var(--ink)}
+label.ck{display:flex;gap:8px;align-items:center;font-size:15px;color:var(--ink);min-height:44px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ttk{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ttk .num{font-size:44px;font-weight:700}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:none;height:38px;padding:0 12px;border-radius:19px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{height:40px;padding:0 12px;border:0;background:transparent;color:var(--mut);font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--acc);color:#1a0d08}
+.wp{padding:12px 0;border-top:1px solid var(--line)}
+.wp h3{font-size:16px;margin:0;font-weight:600}
+.meta{font-size:13px;color:var(--mut)}
+.wp .top,.cmp .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.wp .num{font-size:20px;font-weight:700;text-align:right}
+.ed{display:none;margin-top:10px}.ed.on{display:grid}
+.cmp{padding:12px 0;border-top:1px solid var(--line)}
+.note{font-size:13px;color:var(--mut)}
+.tinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.tinfo div{background:var(--pan2);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mut)}
+.tinfo b{display:block;color:var(--ink);font:600 17px Oxanium,sans-serif}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);background:#0b1013ee;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);backdrop-filter:blur(8px);z-index:5}
+nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:60px;color:var(--mut);text-decoration:none;font:600 14px Oxanium,sans-serif}
+nav a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}
+nav a.on{color:var(--acc)}
+.ok{color:#7fd6a4}.warn{color:#ffb36b}.bad{color:#ff6b6b}
+.ck2{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}.ck2 b{flex:none;width:18px}
+.cp{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.cp span{font-size:13px;color:var(--mut)}.cp .v{font:600 14px Oxanium,sans-serif;text-align:right;min-width:60px}
+@media(max-width:560px){.cp{grid-template-columns:minmax(0,1fr) auto}.cp select{grid-column:1/-1;grid-row:2}}
+.srch{padding-left:42px;border-radius:16px;background:var(--pan2) no-repeat 14px center/18px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5' fill='none' stroke='%2393a5ad' stroke-width='2'/%3E%3Cpath d='M15.5 15.5L21 21' stroke='%2393a5ad' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")}
+.pk{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;width:100%;min-height:52px;padding:8px 40px 8px 14px;border:1px solid var(--line);border-radius:16px;background:var(--pan2) no-repeat right 14px center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%2393a5ad' stroke-width='1.6'/%3E%3C/svg%3E");color:var(--ink);text-align:left;cursor:pointer}
+.pk b{font-weight:600;font-size:15px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.pk small{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.pk:disabled{opacity:.6;cursor:default}.pk:active{border-color:var(--acc)}
+.sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:#000a}
+.sheet[hidden]{display:none}
+.sheet>div{width:min(640px,100%);height:min(86dvh,760px);display:flex;flex-direction:column;background:var(--pan);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:14px 16px calc(10px + env(safe-area-inset-bottom))}
+@media(min-width:700px){.sheet{align-items:center}.sheet>div{border-radius:24px}}
+.sheet header{margin:0 0 10px;padding:0;align-items:center;flex-wrap:nowrap}
+.sheet h2{margin:0;font-size:19px}
+.sheet .x{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);font-size:20px;cursor:pointer;flex:none}
+#pkList{flex:1;overflow-y:auto;margin-top:10px;overscroll-behavior:contain}
+#pkList h4{margin:12px 2px 6px;font:600 13px Inter,sans-serif;color:var(--mut)}
+.it{display:flex;align-items:center;gap:10px;width:100%;padding:12px 14px;margin-bottom:8px;border:1px solid var(--line);border-radius:16px;background:var(--pan2);color:var(--ink);text-align:left;cursor:pointer}
+.it.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.it span{flex:1;display:flex;flex-direction:column;min-width:0}.it b{font-weight:600}.it small{font-size:12px;color:var(--mut)}
+.it i{font:600 14px Oxanium,sans-serif;font-style:normal;flex:none;text-align:right}
+.hgb{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-color:var(--acc)}.hgb span{flex:1;min-width:0;font-size:14px}.hgb b{font-family:Oxanium,sans-serif}
+.hge{padding:12px 0;border-top:1px solid var(--line)}.hge .top{display:flex;gap:12px;align-items:center}
+.hge .thumb{width:84px}.qs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.qs select{min-width:0}.hge h3{margin:0;font-size:17px;line-height:1.2}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tag{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--mut)}.tag.pl{color:#ffb36b;border-color:#6b4a2c}.tag.ig{color:var(--en);border-color:#2c566b}
+.cfg{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:14px;background:var(--pan2)}.cfg span{flex:1;min-width:0;font-size:14px}.cfg .btn{height:40px;padding:0 10px}
+textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--pan2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.empty{color:var(--mut);padding:18px 0;text-align:center}
+#load{padding:40px 0;text-align:center;color:var(--mut)}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>ProteoDPS</h1><p id="ver">Star Citizen · herramienta no oficial · cargando datos…</p></div>
+  <div class="row"><button class="btn" id="undo">Deshacer</button></div>
+</header>
+<div id="load">Cargando datos del juego…</div>
+
+<section id="v-equipar">
+  <div class="card hgb" id="hgBan" hidden></div>
+  <div class="card hero">
+    <div>
+      <div class="pres" id="pres"><img id="pLogo" class="plogo" alt="" hidden><div class="pcap"><h2 id="pName"></h2><p id="pSub"></p></div></div>
+      <div class="row" style="margin-top:8px"><label class="btn" for="imgIn" tabindex="0">Poner imagen</label><input type="file" id="imgIn" accept="image/*" hidden><button class="btn" id="imgDel">Quitar imagen</button></div>
+      <p class="note" style="margin:6px 0 0">Usa tus capturas del juego u otra imagen tuya. Se guarda solo en este dispositivo.</p>
+    </div>
+    <div>
+      <div class="lab">Nave</div>
+      <button class="pk" id="shipSel" type="button"></button>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <span class="lab" id="dpsLab">DPS total</span>
+        <div class="seg" id="mode"><button data-m="b">Ráfaga</button><button data-m="s">Sostenido</button></div>
+      </div>
+      <div class="big num" id="dps">0</div>
+      <div class="stats">
+        <div><b id="alpha">0</b><span>Daño por ráfaga</span></div>
+        <div><b id="ttk1">–</b><span id="ttk1L">TTK</span></div>
+        <div><b id="ammo">∞</b><span>Munición</span></div>
+      </div>
+      <div class="bar" id="mix"></div>
+      <div class="leg" id="leg"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <h2 style="margin:0">Armas del piloto</h2>
+      <div class="row"><button class="btn" id="addHp">+ Anclaje</button><button class="btn" id="fillBest">Mejor DPS</button><button class="btn" id="stock">De serie</button></div>
+    </div>
+    <p class="note" style="margin:0 0 6px">Cada anclaje acepta solo armas del tamaño que admite en esta nave, como en el juego. Las armas exclusivas solo aparecen en los anclajes que las admiten. «Mejor DPS» y «De serie» afectan a piloto y torretas.</p>
+    <div id="hps"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Torretas</h2><span class="note" id="tpSum"></span></div>
+    <label class="ck"><input type="checkbox" id="tur"> Sumar las torretas al DPS total (las manejan tripulantes)</label>
+    <div id="tps"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Misiles y torpedos</h2><button class="btn" id="mpStock">De serie</button></div>
+    <p class="note" style="margin:0 0 6px">Cada lanzador admite racks de su tamaño y cada rack solo misiles de su tamaño y tipo, como en el juego. Los lanzadores integrados de la nave no se pueden cambiar, pero sus misiles sí.</p>
+    <div class="tinfo" id="mpSum" style="margin-bottom:10px"></div>
+    <div id="mps"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Componentes</h2><button class="btn" id="cpStock">De serie</button></div>
+    <p class="note" style="margin:0 0 6px">Solo se ofrecen componentes del mismo tipo y tamaño que admite cada ranura, como en el juego. En naves con dos plantas de energía el juego no siempre suma toda su producción; aquí se muestra la suma de las plantas.</p>
+    <div class="tinfo" id="cpSum" style="margin-bottom:10px"></div>
+    <div id="cps"></div>
+    <h3 style="font-size:16px;margin:16px 0 6px">Comprobación de compatibilidad</h3>
+    <div id="chk"></div>
+  </div>
+
+  <div class="card">
+    <h2>Tiempo para destruir</h2>
+    <div class="grid2">
+      <div><div class="lab" style="margin-bottom:4px">Nave objetivo</div><button class="pk" id="tgt" type="button"></button></div>
+      <button class="btn" id="tgtMe" type="button" style="align-self:end">Mi nave como objetivo</button>
+      <label>Escudo (HP)<input id="tSh" type="number" inputmode="numeric" min="0"></label>
+      <label>Casco (HP)<input id="tHu" type="number" inputmode="numeric" min="0"></label>
+      <label>Absorción balística del escudo (%)<input id="tAb" type="number" inputmode="numeric" min="0" max="100"></label>
+    </div>
+    <label style="margin-top:12px">Precisión: <b id="accV"></b><input id="acc" type="range" min="10" max="100" step="5"></label>
+    <div class="ttk" style="margin-top:8px"><span class="num" id="ttk">–</span><span class="note" id="ttkInfo"></span></div>
+    <div class="bar" id="ttkBar"></div>
+    <div class="tinfo" id="tinfo"></div>
+    <p class="note" id="distNote"></p>
+    <details class="note"><summary>Cómo se calcula</summary>
+      <p>Mientras el escudo aguanta, recibe toda la energía (menos su resistencia), la parte balística que absorbe (menos su resistencia) y la distorsión (con resistencia muy alta). El resto del daño balístico pasa al casco. Con el escudo caído, todo va al casco, multiplicado por el blindaje de la nave. Se supone fuego continuo, así que el escudo no regenera. No se cuentan misiles, piezas que se desprenden ni componentes.</p>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>Guardar equipamiento</h2>
+    <p class="note" id="cfgEd" hidden style="margin-top:0"></p>
+    <div class="row"><input id="saveName" style="flex:1 1 200px" maxlength="60" aria-label="Nombre del equipamiento"><button class="btn pri" id="save">Guardar</button><button class="btn" id="saveNew" hidden>Guardar como nueva</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="toHg">+ Guardar en mi hangar</button></div>
+    <form id="qHg" class="ed grid2" style="margin-top:10px">
+      <label>Origen<select id="qOrig"><option value="pledge">Pledge ($)</option><option value="ingame">En el juego (aUEC)</option><option value="other">Otra</option></select></label>
+      <label>Seguro<select id="qIns"><option value="">Sin indicar</option><option>LTI</option><option>120 meses</option><option>72 meses</option><option>24 meses</option><option>6 meses</option><option>Ninguno</option></select></label>
+      <label style="grid-column:1/-1">Apodo (opcional)<input id="qNick" maxlength="40" placeholder="Por ejemplo: La Roja"></label>
+      <div class="row" style="grid-column:1/-1"><button class="btn pri">Añadir al hangar</button><button class="btn" type="button" id="qCancel">Cancelar</button></div>
+    </form>
+    <p class="note" id="saveMsg" style="margin-bottom:0"></p>
+  </div>
+</section>
+
+<section id="v-armas">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Armas</h2><button class="btn pri" id="newW">+ Arma propia</button></div>
+    <form id="newForm" class="ed grid2" style="margin-bottom:14px">
+      <label>Nombre<input id="nN" required maxlength="40"></label>
+      <label>Fabricante<input id="nM" maxlength="30"></label>
+      <label>Tamaño<select id="nS"></select></label>
+      <label>Tipo de daño<select id="nT"><option value="E">Energía</option><option value="P">Balístico</option><option value="D">Distorsión</option></select></label>
+      <label>Clase<input id="nC" maxlength="24" value="Repetidor"></label>
+      <label>Daño por disparo<input id="nA" type="number" step="any" min="0" required></label>
+      <label>Cadencia (disparos/min)<input id="nR" type="number" step="any" min="1" required></label>
+      <label>Velocidad (m/s)<input id="nV" type="number" step="any" min="0"></label>
+      <label>Munición (vacío = energía)<input id="nAm" type="number" min="0"></label>
+      <div class="row" style="align-self:end"><button class="btn pri">Añadir</button><button class="btn" type="button" id="newCancel">Cancelar</button></div>
+    </form>
+    <input id="q" class="srch" type="search" placeholder="Buscar arma, clase o fabricante" aria-label="Buscar">
+    <div class="chips" id="fSize" style="margin-top:10px"></div>
+    <div class="chips" id="fType"></div>
+    <label style="margin-top:6px">Ordenar<select id="sort"><option value="dps">DPS en ráfaga</option><option value="sus">DPS sostenido</option><option value="a">Daño por disparo</option><option value="r">Cadencia</option><option value="v">Velocidad</option><option value="rng">Alcance</option><option value="n">Nombre</option></select></label>
+    <p class="note" id="wCount"></p>
+    <div id="wl"></div>
+  </div>
+</section>
+
+<section id="v-hangar">
+  <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Mi hangar</h2><button class="btn pri" id="hgAdd">+ Añadir nave</button></div>
+    <div class="tinfo" id="hgSum"></div>
+    <form id="hgForm" class="ed grid2" style="margin-top:12px">
+      <div style="grid-column:1/-1"><div class="lab" style="margin-bottom:4px">Nave</div><button class="pk" type="button" id="hgShip"></button></div>
+      <label>Apodo (opcional)<input id="hgNick" maxlength="40" placeholder="Por ejemplo: La Roja"></label>
+      <label>Origen<select id="hgOrig"><option value="pledge">Pledge (dinero real)</option><option value="ingame">Comprada en el juego (aUEC)</option><option value="other">Regalo, préstamo u otra</option></select></label>
+      <label>Seguro<select id="hgIns"><option value="">Sin indicar</option><option>LTI</option><option>120 meses</option><option>72 meses</option><option>24 meses</option><option>6 meses</option><option>Ninguno</option></select></label>
+      <label><span id="hgPriceL">Precio ($)</span><input id="hgPrice" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label style="grid-column:1/-1">Notas<input id="hgNotes" maxlength="120" placeholder="Paquete, CCU, dónde está aparcada…"></label>
+      <div class="row" style="grid-column:1/-1"><button class="btn pri">Guardar en el hangar</button><button class="btn" type="button" id="hgCancel">Cancelar</button></div>
+    </form>
+    <input id="hgQ" class="srch" type="search" placeholder="Buscar en tu hangar" aria-label="Buscar en tu hangar" style="margin-top:12px">
+    <div class="chips" id="hgF" style="margin-top:10px"></div>
+    <div id="hgList"></div>
+  </div>
+  <div class="card">
+    <h2>Copia de seguridad</h2>
+    <p class="note" style="margin-top:0">Tu hangar, tus configuraciones y tus armas propias se guardan solo en este dispositivo. Copia la copia de seguridad y guárdala, por ejemplo en una nota, para recuperarla si desinstalas la app o cambias de móvil. Las imágenes no se incluyen.</p>
+    <div class="row"><button class="btn" id="bkCopy">Copiar copia de seguridad</button><button class="btn" id="bkShow">Restaurar una copia</button></div>
+    <div id="bkBox" hidden style="margin-top:10px"><textarea id="bkText" rows="5" aria-label="Texto de la copia de seguridad" placeholder="Pega aquí tu copia de seguridad"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="bkApply">Restaurar (reemplaza lo actual)</button></div></div>
+    <p class="note" id="bkMsg" style="margin-bottom:0"></p>
+  </div>
+</section>
+
+<section id="v-comparar">
+  <div class="card">
+    <h2>Comparar equipamientos</h2>
+    <p class="note" style="margin-top:0" id="cmpNote"></p>
+    <div id="cl"></div>
+  </div>
+</section>
+<p class="note" id="foot"></p>
+</main>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="pkT"><div>
+  <header class="row" style="justify-content:space-between"><h2 id="pkT"></h2><button class="x" id="pkX" aria-label="Cerrar">×</button></header>
+  <input id="pkQ" class="srch" type="search" placeholder="Buscar por nombre, fabricante o tipo" aria-label="Buscar">
+  <div id="pkList"></div>
+</div></div>
+<nav>
+  <a href="#equipar" data-v="equipar"><svg viewBox="0 0 24 24"><path d="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/></svg>Equipar</a>
+  <a href="#hangar" data-v="hangar"><svg viewBox="0 0 24 24"><path d="M3 20V9l9-5 9 5v11M7 20v-6h10v6M7 17h10"/></svg>Hangar</a>
+  <a href="#armas" data-v="armas"><svg viewBox="0 0 24 24"><path d="M3 12h13M16 8v8M19 10v4M3 9v6"/></svg>Armas</a>
+  <a href="#comparar" data-v="comparar"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</a>
+</nav>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null||isNaN(n)?'–':!isFinite(n)?'∞':n>=10000?(n/1000).toFixed(1)+'k':Math.round(n).toLocaleString('es-ES');
+const tfmt=s=>!isFinite(s)?'∞':s<60?s.toFixed(1)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
+const TN={E:'Energía',P:'Balístico',D:'Distorsión'},TC={E:'var(--en)',P:'var(--ph)',D:'var(--di)'};
+const CL={'Laser Cannon':'Cañón láser','Laser Repeater':'Repetidor láser','Ballistic Cannon':'Cañón balístico','Ballistic Gatling':'Gatling balística','Rocket Pod':'Lanzacohetes','Ballistic Scattergun':'Escopeta balística','Tachyon Cannon':'Cañón de taquiones','Mass Driver Cannon':'Cañón mass driver','Distortion Repeater':'Repetidor de distorsión','Neutron Cannon':'Cañón de neutrones','Ballistic Repeater':'Repetidor balístico','Distortion Cannon':'Cañón de distorsión','Laser Scattergun':'Escopeta láser','Neutron Repeater':'Repetidor de neutrones','Distortion Scattergun':'Escopeta de distorsión','Plasma Repeater':'Repetidor de plasma','Plasma Cannon':'Cañón de plasma','Plasma Canon':'Cañón de plasma','Plasma Scattergun':'Escopeta de plasma','Laser Gatling':'Gatling láser','Laser Beam':'Rayo láser','Gun':'Arma'};
+const KEY='sc-dps-calc.v2';
+let D,BASE,SHIPS,S,hist=[];
+function renderComps(o){
+  const m=ship2(),bar=(u,g)=>`<div class="bar"><i style="width:${Math.min(100,g?u/g*100:100)}%;background:${u>g?'#ff6b6b':'var(--ok,#7fd6a4)'}"></i></div>`;
+  $('#cpSum').innerHTML=`<div>Escudo<b>${fmt(m.hp)} HP</b>${fmt(m.rg)} HP/s · absorbe ${Math.round(m.ab*100)} % balístico</div><div>Energía (combate)<b title="Consumo máximo / generación de las plantas">${+m.pu.toFixed(1)} / ${m.pg}</b>${bar(m.pu,m.pg)}</div><div>Refrigeración<b>${+m.cu.toFixed(1)} / ${m.cg}</b>${bar(m.cu,m.cg)}</div><div>Salto cuántico<b>${m.qd?fmt(m.qd.spd/1000)+' km/s':'–'}</b>${m.qd?'carga '+m.qd.sp+' s · enfriamiento '+m.qd.cd+' s':''}</div>`;
+  const all=[...CMAP.values()];
+  $('#cps').innerHTML=S.cp.length?S.cp.map((h,i)=>{const c=CMAP.get(h.w),bad=c&&!cfits(c,h);
+    const ok=all.filter(x=>cfits(x,h)).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n));
+    const op=['<option value="">— Vacío —</option>',...ok.map(x=>`<option value="${esc(x.id)}"${x.id===h.w?' selected':''}>${esc(x.n)} · ${esc(x.g)} ${esc(CLS[x.cl]||x.cl)} · ${cstat(x)}</option>`)];
+    if(bad)op.push(`<option value="${esc(c.id)}" selected>${esc(c.n)} (no compatible)</option>`);
+    return `<div class="cp"><span>${CTN[h.t]} S${h.s}${h.ed?'':' · fijo'}${h.rq?' · exclusivo':''}</span><button class="pk" type="button" data-c="${i}" aria-label="${CTN[h.t]} ${i+1}"${h.ed?'':' disabled'}>${c?`<b>${esc(c.n)}</b><small>${bad?'no compatible':esc(c.g)+' '+esc(CLS[c.cl]||c.cl)+' · '+esc(c.m)}</small>`:'<b>— Vacío —</b><small>Toca para elegir</small>'}</button><div class="v">${c&&!bad?cstat(c):bad?'<span class="bad">no cabe</span>':'–'}</div></div>`}).join(''):'<p class="empty">Sin datos de componentes para esta nave.</p>';
+  const hpBad=S.hps.filter(h=>h.w&&!fits(wById(h.w),h)).length,hpEmpty=S.hps.filter(h=>!h.w).length;
+  const cpBad=S.cp.filter(h=>h.w&&!cfits(CMAP.get(h.w),h)).length,cpEmpty=S.cp.filter(h=>!h.w).length;
+  const L=[[hpBad?'bad':'ok',hpBad?`${hpBad} arma(s) no caben en su anclaje (tamaño o arma exclusiva)`:'Todas las armas son compatibles con su anclaje'],
+    [cpBad?'bad':'ok',cpBad?`${cpBad} componente(s) no compatibles con su ranura`:'Todos los componentes son compatibles con su ranura'],
+    [m.pg>=m.pu?'ok':'warn',m.pg>=m.pu?'La planta de energía cubre el consumo máximo en combate':`El consumo máximo (${+m.pu.toFixed(1)}) supera la generación (${m.pg}): en el juego tendrás que repartir la energía entre sistemas`],
+    [m.cg>=m.cu?'ok':'bad',m.cg>=m.cu?'La refrigeración cubre el calor generado':`Refrigeración insuficiente (${+m.cu.toFixed(1)} de ${m.cg}): habrá sobrecalentamiento`],
+    [m.shl.length?'ok':'bad',m.shl.length?(m.nsh>m.shl.length?`${m.shl.length} de ${m.nsh} generadores de escudo activos a la vez (el resto queda de reserva, limitado por la energía de escudos de la nave)`:`${m.shl.length} generador(es) de escudo activos`):'Sin escudo'],
+    [m.qd?'ok':'warn',m.qd?'Motor cuántico instalado':'Sin motor cuántico']];
+  if(hpEmpty||cpEmpty)L.push(['warn',`Ranuras vacías: ${hpEmpty} de armas, ${cpEmpty} de componentes`]);
+  $('#chk').innerHTML=L.map(([k,t])=>`<div class="ck2"><b class="${k}">${k==='ok'?'✓':'!'}</b><span>${t}</span></div>`).join('');
+}
+let PK=null;
+function openPick(o){PK=o;$('#pkT').textContent=o.title;$('#pkQ').value='';$('#sheet').hidden=false;document.body.style.overflow='hidden';
+  try{history.pushState({pk:1},'')}catch(e){}pkRender();const on=$('#pkList .it.on');if(on)on.scrollIntoView({block:'center'});}
+function closePick(back=true){if(!PK)return;PK=null;$('#sheet').hidden=true;document.body.style.overflow='';if(back){try{if(history.state&&history.state.pk)history.back()}catch(e){}}}
+function pkRender(){const q=$('#pkQ').value.trim().toLowerCase();let g='',h='';
+  const its=PK.items.filter(x=>!q||(x.n+' '+x.sub+' '+x.g).toLowerCase().includes(q));
+  if(PK.empty&&!q)h+=`<button class="it${!PK.cur?' on':''}" data-id=""><span><b>— Vacío —</b><small>Dejar la ranura sin nada</small></span></button>`;
+  for(const x of its){if(x.g!==g){g=x.g;const lu=logoUrl(g);h+=`<h4>${lu?`<img src="${esc(lu)}" alt="">`:''}${esc(g)}</h4>`}h+=`<button class="it${x.id===PK.cur?' on':''}" data-id="${esc(x.id)}"><span><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></span><i class="${x.cls||''}">${esc(x.val||'')}</i></button>`}
+  $('#pkList').innerHTML=h||'<p class="empty">Nada coincide.</p>'}
+const ORIG={pledge:'Pledge',ingame:'En el juego',other:'Otra'};
+const curCfg=()=>{const c=S.saved.find(x=>x.id&&x.id===S.cfg);return c&&c.ship===S.ship?c:null};
+const cfgId=()=>'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const INS=['','LTI','120 meses','72 meses','24 meses','6 meses','Ninguno'];
+const insSel=(v,a)=>`<select ${a}>${(INS.includes(v||'')?INS:[...INS,v]).map(x=>`<option value="${esc(x)}"${x===(v||'')?' selected':''}>${x?esc(x):'Seguro: sin indicar'}</option>`).join('')}</select>`;
+const curHg=()=>{const e=(S.hg||[]).find(x=>x.id===S.cur);return e&&e.ship===S.ship?e:null};
+const money=(v,o)=>v==null||v===''?'':o==='ingame'?fmt(+v)+' aUEC':'$'+(+v).toLocaleString('es-ES',{maximumFractionDigits:2});
+let hgEdit=null,hgDel=null;
+function hgOpenForm(e){hgEdit=e?e.id:'new';const f=$('#hgForm');f.dataset.ship=e?e.ship:'';
+  $('#hgNick').value=e?.nick||'';$('#hgOrig').value=e?.orig||'pledge';$('#hgIns').value=e?.ins||'';$('#hgPrice').value=e?.price??'';$('#hgNotes').value=e?.notes||'';
+  hgFormShip();f.classList.add('on');f.scrollIntoView({block:'nearest'})}
+function hgFormShip(){const id=$('#hgForm').dataset.ship,sh=shipById(id);$('#hgShip').innerHTML=sh?`<b>${esc(sh.n)}</b><small>${esc(sh.m)} · ${esc(sh.role)}</small>`:'<b>Elegir nave</b><small>Toca para buscar</small>';
+  $('#hgPriceL').textContent=$('#hgOrig').value==='ingame'?'Precio (aUEC)':'Precio ($)'}
+function renderHangar(){reW();const H=S.hg;
+  const miss=H.filter(e=>!IMG.has(e.ship));if(miss.length)Promise.all(miss.map(e=>img(e.ship))).then(()=>{if(location.hash==='#hangar')renderHangar()});
+  const pl=H.filter(e=>e.orig==='pledge'),ig=H.filter(e=>e.orig==='ingame'),sum=a=>a.reduce((t,e)=>t+(+e.price||0),0);
+  $('#hgSum').innerHTML=`<div>Naves<b>${H.length}</b>${new Set(H.map(e=>e.ship)).size} modelos</div><div>Pledge<b>${pl.length}</b>${sum(pl)?money(sum(pl),'pledge'):'–'}${H.some(e=>e.ins==='LTI')?` · ${H.filter(e=>e.ins==='LTI').length} con LTI`:''}</div><div>En el juego<b>${ig.length}</b>${sum(ig)?money(sum(ig),'ingame'):'–'}</div><div>Configuraciones<b>${S.saved.filter(x=>x.hg&&H.some(e=>e.id===x.hg)).length}</b>guardadas en tu hangar</div>`;
+  const f=S.hgf||'',q=$('#hgQ').value.trim().toLowerCase();
+  $('#hgF').innerHTML=[['','Todas'],['pledge','Pledge'],['ingame','En el juego'],['other','Otras']].map(([k,t])=>`<button class="chip" data-hf="${k}" aria-pressed="${f===k}">${t}</button>`).join('');
+  const L=H.filter(e=>{const sh=shipById(e.ship);return(!f||e.orig===f)&&(!q||[e.nick,sh?.n,sh?.m,sh?.role,e.notes,e.ins].join(' ').toLowerCase().includes(q))});
+  $('#hgList').innerHTML=!H.length?'<p class="empty">Tu hangar está vacío. Pulsa «+ Añadir nave» para empezar.</p>':!L.length?'<p class="empty">Ninguna nave coincide.</p>':L.map(e=>{const sh=shipById(e.ship)||{n:e.ship,m:'',role:''},u=IMG.get(e.ship),lu=logoUrl(sh.m);
+    const cf=S.saved.map((x,i)=>({x,i})).filter(o=>o.x.hg===e.id);
+    return `<div class="hge"><div class="top"><div class="thumb${!u&&lu?' lg':''}" style="${u?`background-image:url('${u}')`:lu?`background-image:url('${lu}')`:''}"></div><div style="flex:1;min-width:0"><h3>${esc(e.nick||sh.n)}</h3><div class="meta">${e.nick?esc(sh.n)+' · ':''}${esc(sh.m)}</div>
+    <div class="tags"><span class="tag ${e.orig==='pledge'?'pl':e.orig==='ingame'?'ig':''}">${ORIG[e.orig]||'Otra'}</span>${e.ins?`<span class="tag${e.ins==='LTI'?' pl':''}">${esc(e.ins)}</span>`:''}${e.price!=null&&e.price!==''?`<span class="tag">${money(e.price,e.orig)}</span>`:''}</div></div></div>
+    <div class="qs"><select data-qo="${esc(e.id)}" aria-label="Origen">${Object.entries({pledge:'Pledge',ingame:'En el juego (aUEC)',other:'Otra'}).map(([k,t])=>`<option value="${k}"${e.orig===k?' selected':''}>${t}</option>`).join('')}</select>${insSel(e.ins,`data-qi="${esc(e.id)}" aria-label="Seguro"`)}</div>
+    ${e.notes?`<p class="note" style="margin:6px 0 0">${esc(e.notes)}</p>`:''}
+    ${cf.map(o=>{const t=totals(o.x.hps);return `<div class="cfg"><span><b>${esc(o.x.name)}</b><br><small class="note">${fmt(t.dps)} DPS · ráfaga ${fmt(t.alpha)}</small></span><button class="btn" data-hl="${o.i}">Modificar</button><button class="btn" data-hx="${o.i}" aria-label="Eliminar configuración">×</button></div>`}).join('')}
+    <div class="row" style="margin-top:8px"><button class="btn pri" data-he="${esc(e.id)}">Equipar</button><button class="btn" data-hd="${esc(e.id)}">Editar</button><button class="btn" data-hr="${esc(e.id)}">${hgDel===e.id?'¿Seguro? Eliminar':'Quitar'}</button></div></div>`}).join('');
+}
+function bindHangar(){
+  $('#hgAdd').onclick=()=>hgOpenForm(null);
+  $('#hgCancel').onclick=()=>{$('#hgForm').classList.remove('on');hgEdit=null};
+  $('#hgOrig').onchange=hgFormShip;
+  $('#hgShip').onclick=()=>openPick({title:'Nave de tu hangar',items:SHIPS.map(s=>({id:s.id,n:s.n,sub:s.role,g:s.m,val:s.dim&&s.dim[0]?s.dim[0]+' m':''})).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n)),cur:$('#hgForm').dataset.ship,onPick:id=>{if(id){$('#hgForm').dataset.ship=id;hgFormShip()}}});
+  $('#hgForm').onsubmit=e=>{e.preventDefault();const ship=$('#hgForm').dataset.ship;if(!ship){$('#hgShip').focus();$('#hgShip').querySelector('small').textContent='Primero elige una nave';return}
+    const pr=$('#hgPrice').value,d={ship,nick:$('#hgNick').value.trim(),orig:$('#hgOrig').value,ins:$('#hgIns').value,price:pr===''?null:+pr,notes:$('#hgNotes').value.trim()};
+    if(hgEdit&&hgEdit!=='new'){const x=S.hg.find(h=>h.id===hgEdit);if(x){const old=x.ship;Object.assign(x,d);if(old!==d.ship)S.saved.forEach(c=>{if(c.hg===x.id&&c.ship!==d.ship)delete c.hg})}}
+    else S.hg.push({id:'h'+Date.now(),added:Date.now(),...d});
+    hgEdit=null;$('#hgForm').classList.remove('on');save();renderHangar()};
+  $('#hgQ').oninput=renderHangar;
+  $('#hgList').onchange=e=>{const t=e.target,id=t.dataset.qo||t.dataset.qi;const x=id&&S.hg.find(h=>h.id===id);if(!x)return;
+    if(t.dataset.qo)x.orig=t.value;else x.ins=t.value;save();renderHangar()};
+  $('#v-hangar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const D=b.dataset;
+    if(D.hf!=null){S.hgf=D.hf;renderHangar()}
+    else if(D.he){const x=S.hg.find(h=>h.id===D.he);if(!x||!shipById(x.ship))return;push();S.cur=x.id;S.cfg=null;S.ship=x.ship;S.hps=stockHps(x.ship);S.cp=stockCp(x.ship);S.mp=stockMp(x.ship);delete $('#saveName').dataset.touched;location.hash='equipar'}
+    else if(D.hd){hgOpenForm(S.hg.find(h=>h.id===D.hd))}
+    else if(D.hr){if(hgDel!==D.hr){hgDel=D.hr;renderHangar();return}hgDel=null;S.hg=S.hg.filter(h=>h.id!==D.hr);S.saved.forEach(c=>{if(c.hg===D.hr)delete c.hg});if(S.cur===D.hr)S.cur=null;save();renderHangar()}
+    else if(D.hl){const x=S.saved[+D.hl];if(!x)return;push();x.id??=cfgId();S.cfg=x.id;S.cur=x.hg||null;loadCfg(x);$('#saveName').value=x.name;$('#saveName').dataset.touched=1;location.hash='equipar'}
+    else if(D.hx){if(S.saved[+D.hx]?.id===S.cfg)S.cfg=null;S.saved.splice(+D.hx,1);save();renderHangar()}});
+  $('#v-equipar').addEventListener('click',e=>{if(e.target.id==='hgOut'){S.cur=null;S.cfg=null;delete $('#saveName').dataset.touched;renderBuild()}});
+  const bk=()=>JSON.stringify({app:'ProteoDPS',v:1,hg:S.hg,saved:S.saved,custom:S.custom,ov:S.ov});
+  $('#bkCopy').onclick=async()=>{const t=bk();try{await navigator.clipboard.writeText(t);$('#bkMsg').textContent='Copia de seguridad copiada. Pégala en una nota o mensaje para guardarla.'}catch(x){$('#bkBox').hidden=false;$('#bkText').value=t;$('#bkText').select();$('#bkMsg').textContent='No se pudo copiar automáticamente: selecciona el texto de arriba y cópialo.'}};
+  $('#bkShow').onclick=()=>{$('#bkBox').hidden=false;$('#bkText').value='';$('#bkText').focus()};
+  $('#bkApply').onclick=()=>{try{const j=JSON.parse($('#bkText').value);if(!j||j.app!=='ProteoDPS'||!Array.isArray(j.hg)||!Array.isArray(j.saved))throw 0;
+      S.hg=j.hg;S.saved=j.saved;S.custom=Array.isArray(j.custom)?j.custom:[];S.ov=j.ov&&typeof j.ov==='object'?j.ov:{};S.cur=null;save();$('#bkBox').hidden=true;$('#bkMsg').textContent=`Restaurado: ${S.hg.length} naves y ${S.saved.length} configuraciones.`;renderHangar()}
+    catch(x){$('#bkMsg').textContent='Ese texto no es una copia de seguridad válida de ProteoDPS.'}};
+}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const push=()=>{hist.push(JSON.stringify({ship:S.ship,hps:S.hps,cp:S.cp,mp:S.mp}));if(hist.length>60)hist.shift()};
+const shipById=id=>SHIPS.find(s=>s.id===id);
+const CTN={Shield:'Escudo',PowerPlant:'Planta de energía',Cooler:'Refrigerador',QuantumDrive:'Motor cuántico',Radar:'Radar'};
+const CLS={Military:'Militar',Civilian:'Civil',Industrial:'Industrial',Stealth:'Sigilo',Competition:'Competición'};
+let CMAP=new Map();
+const stockCp=id=>(shipById(id)?.cp||[]).map(h=>({...h}));
+const cfits=(c,h)=>{if(!c||c.t!==h.t)return false;if(c.s<(h.mn??h.s)||c.s>h.s)return false;const rq=h.rq||[];return rq.length?!!c.lk&&rq.includes(c.lk):!c.lk};
+const cstat=c=>!c?'':c.t==='Shield'?fmt(c.hp)+' HP':c.t==='PowerPlant'?c.gen+' energía':c.t==='Cooler'?c.gen+' refrig.':c.t==='QuantumDrive'?fmt(c.spd/1000)+' km/s':c.pw+' energía';
+function ship2(){const sh=shipById(S.ship)||{},cs=S.cp.map(h=>({h,c:CMAP.get(h.w)})).filter(x=>cfits(x.c,x.h)),of=t=>cs.filter(x=>x.h.t===t).map(x=>x.c);
+  const fx=sh.fx||{WeaponGun:0,FlightController:0,LifeSupportGenerator:0},all=of('Shield').sort((a,b)=>b.hp-a.hp),pw0=all[0]?.pw||1,act=fx.sp?Math.min(all.length,Math.floor(fx.sp/pw0)):all.length,shl=all.slice(0,act);
+  const pu=(fx.o??fx.WeaponGun+fx.FlightController+fx.LifeSupportGenerator)+[...shl,...of('Cooler'),...of('Radar')].reduce((a,c)=>a+c.pw,0);
+  const pg=of('PowerPlant').reduce((a,c)=>a+c.gen,0),cg=of('Cooler').reduce((a,c)=>a+c.gen,0);
+  const cu=(fx.co??fx.LifeSupportGenerator)+[...shl,...of('Radar')].reduce((a,c)=>a+c.cw,0)+pu;
+  return{sh,shl,nsh:all.length,hp:shl.reduce((a,c)=>a+c.hp,0),rg:shl.reduce((a,c)=>a+c.rg,0),ab:shl[0]?.ab??0,rP:shl[0]?.rP??0,rD:shl[0]?.rD??0,pu,pg,cu,cg,qd:of('QuantumDrive')[0]}}
+const stockHps=id=>(shipById(id)?.hp||[]).map(h=>({...h}));
+let RMAP=new Map(),MMAP=new Map();
+const stockMp=id=>(shipById(id)?.mp||[]).map(h=>({...h,sk:h.rk,ms:[...h.ms]}));
+const MKP={M:'misiles',T:'torpedos',B:'bombas'};const SIGN={IR:'Infrarrojo',EM:'Electromagnético',CS:'Sección transversal'},MKN={M:'Misil',T:'Torpedo',B:'Bomba'};
+const rfits=(r,h)=>{if(!r)return false;if(r.s<(h.mn??h.s)||r.s>h.s)return false;const rq=h.rq||[];if(rq.length)return rq.every(t=>r.tg.includes(t)||r.fam.split('|').includes(t));const st=RMAP.get(h.sk);if(st&&r.ty.includes('B')!==st.ty.includes('B'))return false;return st&&st.fam?r.fam===st.fam:!r.fam};
+const mfits=(m,r)=>{if(!m||!r)return false;if(m.s<r.mn||m.s>r.mx||!r.ty.includes(m.k))return false;return r.rq?!!m.lk&&r.rq.includes(m.lk):!m.lk};
+function mpTot(mp=S.mp){let n=0,d=0;const sg={IR:0,EM:0,CS:0},kd={M:0,T:0,B:0};for(const h of mp||[]){const r=RMAP.get(h.rk);if(!r)continue;for(const id of h.ms){const m=MMAP.get(id);if(!mfits(m,r))continue;n++;d+=m.dmg;if(sg[m.sig]!=null)sg[m.sig]++;kd[m.k]++}}return{n,d,sg,kd}}
+const tLabel=hn=>{const x=(hn||'').toLowerCase(),w=[];
+  if(/remote/.test(x))w.push('remota');if(/top|upper|dorsal/.test(x))w.push('superior');if(/bottom|lower|ventral|belly/.test(x))w.push('inferior');
+  if(/front|fore|nose/.test(x))w.push('delantera');if(/back|rear|tail|aft/.test(x))w.push('trasera');if(/left/.test(x))w.push('izquierda');if(/right/.test(x))w.push('derecha');
+  return w.length?w.join(' '):''};
+const snap=()=>JSON.parse(JSON.stringify({hps:S.hps,cp:S.cp,mp:S.mp}));
+const loadCfg=x=>{S.ship=x.ship;S.hps=JSON.parse(JSON.stringify(x.hps));S.cp=x.cp?JSON.parse(JSON.stringify(x.cp)):stockCp(x.ship);S.mp=x.mp?JSON.parse(JSON.stringify(x.mp)):stockMp(x.ship)};
+
+function norm(r){
+  const a=(r.aE||0)+(r.aP||0)+(r.aD||0)+(r.aT||0);
+  const t=r.aD>=Math.max(r.aE||0,r.aP||0)&&r.aD>0?'D':(r.aP||0)>(r.aE||0)?'P':'E';
+  return{...r,a,t,c:CL[r.c]||r.c};
+}
+function allW(){
+  return[...BASE,...S.custom].map(w=>{
+    const o=S.ov[w.id];if(!o)return w;
+    const nd=o.a*o.r/60,f=w.dps?nd/w.dps:1;
+    return{...w,...o,dps:nd,sus:w.sus?w.sus*f:nd,mod:1};
+  });
+}
+let WMAP=new Map();
+const reW=()=>{WMAP=new Map(allW().map(w=>[w.id,w]))};
+const wById=id=>WMAP.get(id);
+const dps=(w,m=S.mode)=>!w?0:m==='s'?(w.sus??w.dps):w.dps;
+const active=h=>S.tur||h.k!=='T';
+const fits=(w,h)=>{if(!w)return false;const mn=h.mn??h.s,rq=h.rq||[];if(w.s<mn||w.s>h.s)return false;return rq.length?!!w.lk&&rq.includes(w.lk):!w.lk};
+
+function totals(hps){
+  const o={dps:0,alpha:0,E:0,P:0,D:0,ammo:Infinity};
+  for(const h of hps){if(!active(h))continue;const w=wById(h.w);if(!fits(w,h))continue;
+    const d=dps(w),a=w.a||1;o.dps+=d;o.alpha+=w.a;
+    if(!w.a){o[w.t]+=d;continue}
+    o.E+=d*(w.aE??(w.t==='E'?a:0))/a;o.P+=d*((w.aP??(w.t==='P'?a:0))+(w.aT||0))/a;o.D+=d*(w.aD??(w.t==='D'?a:0))/a;
+    if(w.am&&w.r)o.ammo=Math.min(o.ammo,w.am/(w.r/60));}
+  return o;
+}
+function ttk(o){
+  const t=S.t,ac=S.acc/100,E=o.E*ac,P=o.P*ac,Dd=o.D*ac,ab=t.abP;
+  const sr=E*(1-t.rE)+P*ab*(1-t.rP)+Dd*(1-t.rD);
+  const leak=P*(1-ab)*t.mP,hr=E*t.mE+P*t.mP;
+  if(hr<=0)return{t:Infinity,s:Infinity};
+  if(t.sh<=0)return{t:t.hu/hr,s:0};
+  if(sr<=0)return{t:leak>0?t.hu/leak:Infinity,s:Infinity};
+  const t1=t.sh/sr;
+  if(leak*t1>=t.hu)return{t:t.hu/leak,s:Infinity};
+  return{t:t1+(t.hu-leak*t1)/hr,s:t1};
+}
+const setTarget=id=>{const s=shipById(id);if(!s)return;S.tgt=id;S.t={n:s.n,sh:s.sh,hu:s.hu,abP:s.abP,rE:s.rE,rP:s.rP,rD:s.rD,mE:s.mE,mP:s.mP,ar:s.ar,rg:s.rg}};
+
+const IMG=new Map();
+const IDB=(()=>{let db;const open=()=>db??=new Promise((r,j)=>{const q=indexedDB.open('sc-dps-img',1);q.onupgradeneeded=()=>q.result.createObjectStore('img');q.onsuccess=()=>r(q.result);q.onerror=()=>j(q.error)});
+  const tx=async(m,f)=>{const d=await open();return new Promise((r,j)=>{const t=d.transaction('img',m),q=f(t.objectStore('img'));t.oncomplete=()=>r(q.result);t.onerror=()=>j(t.error)})};
+  return{get:k=>tx('readonly',x=>x.get(k)),set:(k,v)=>tx('readwrite',x=>x.put(v,k)),del:k=>tx('readwrite',x=>x.delete(k))}})();
+async function img(id){if(IMG.has(id))return IMG.get(id);let v=null;try{v=await IDB.get(id)||null}catch(e){}IMG.set(id,v);return v}
+let LOGO={};const logoUrl=m=>LOGO[m]?'logos/'+LOGO[m]:null;
+function drawShip(o){renderPres()}
+async function renderPres(){const sh=shipById(S.ship)||{},d=sh.dim||[];
+  $('#pName').textContent=sh.n||'';
+  {const lu=logoUrl(sh.m),el=$('#pLogo');el.hidden=!lu;if(lu)el.src=lu;el.alt=lu?sh.m:''}
+  $('#pSub').textContent=[sh.m,sh.role,d[0]?`${d[0]} × ${d[1]} × ${d[2]} m`:''].filter(Boolean).join(' · ');
+  const id=S.ship,u=await img(id);if(id!==S.ship)return;
+  const p=$('#pres');p.classList.toggle('has',!!u);p.style.backgroundImage=u?`url("${u}")`:'';$('#imgDel').hidden=!u}
+
+
+
+function renderBuild(){
+  reW();
+  const o=totals(S.hps),k=ttk(o);
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
+  $('#dpsLab').textContent=S.mode==='s'?'DPS sostenido (con calor y condensador)':'DPS en ráfaga (máximo)';
+  $('#dps').innerHTML=fmt(o.dps)+'<small>DPS</small>';
+  $('#alpha').textContent=fmt(o.alpha);
+  $('#ammo').textContent=isFinite(o.ammo)?tfmt(o.ammo):'∞';
+  $('#ttk1').textContent=tfmt(k.t);$('#ttk1L').textContent='TTK vs '+S.t.n;
+  const tot=o.dps||1;
+  $('#mix').innerHTML=['E','P','D'].map(t=>`<i style="width:${o[t]/tot*100}%;background:${TC[t]}"></i>`).join('');
+  $('#leg').innerHTML=['E','P','D'].map(t=>`<span class="${t.toLowerCase()}"><b>${fmt(o[t])}</b> ${TN[t].toLowerCase()}</span>`).join('');
+  {const sh=shipById(S.ship);$('#shipSel').innerHTML=`<b>${esc(sh?.n||'')}</b><small>${esc(sh?[sh.m,sh.role].join(' · '):'')}</small>`}$('#tur').checked=S.tur;
+  const hpRow=(h,i)=>{const w=wById(h.w),bad=w&&!fits(w,h),mtx=(h.k!=='T'&&h.mt==='Gimbal'?' · gimbal':h.k!=='T'&&h.mt==='Fixed'?' · fijo':'')+(h.rq?' · exclusiva':'');
+    return `<div class="hp"><button class="sz" data-i="${i}" aria-label="Tamaño del anclaje"${h.rq||h.k==='T'||h.hn?' disabled':''}>S${h.mn!=null&&h.mn<h.s?h.mn+'–'+h.s:h.s}</button><button class="pk" type="button" data-w="${i}" aria-label="Arma del anclaje ${i+1}">${w?`<b>${esc(w.n)}</b><small>${bad?'no cabe en este anclaje':esc(w.m)+mtx}</small>`:`<b>— Vacío —</b><small>Toca para elegir arma${mtx}</small>`}</button><div class="row" style="flex-wrap:nowrap;gap:0"><div class="v ${w?w.t.toLowerCase():''}">${bad?'—':fmt(dps(w))}<small>${w&&!bad?esc(w.c):bad?'no cabe':''}</small></div>${h.hn?'':`<button class="del" data-d="${i}" aria-label="Quitar anclaje">×</button>`}</div></div>`};
+  const PI=S.hps.map((h,i)=>i).filter(i=>S.hps[i].k!=='T');
+  $('#hps').innerHTML=PI.length?PI.map(i=>hpRow(S.hps[i],i)).join(''):'<p class="empty">Esta nave no tiene armas para el piloto. Puedes añadir un anclaje.</p>';
+  const TG=[];{const m=new Map();S.hps.forEach((h,i)=>{if(h.k!=='T')return;const k=h.hn||'t'+i;if(!m.has(k)){m.set(k,{k,tn:h.tn,ix:[]});TG.push(m.get(k))}m.get(k).ix.push(i)})}
+  if(!TG.length){$('#tpSum').textContent='';$('#tps').innerHTML='<p class="empty">Esta nave no tiene torretas.</p>'}
+  else{$('#tpSum').textContent=`${TG.length} ${TG.length>1?'torretas':'torreta'} · ${TG.reduce((a,g)=>a+g.ix.length,0)} armas`;
+    S.tOpen??={};
+    $('#tps').innerHTML=TG.map((g,n)=>{const hs=g.ix.map(i=>S.hps[i]),d=hs.reduce((a,h)=>{const w=wById(h.w);return a+(w&&fits(w,h)?dps(w):0)},0),lab=tLabel(g.k),sz=[...new Set(hs.map(h=>'S'+h.s))].join('/');
+      return `<details class="tg${S.tur?' on':''}" data-tk="${esc(g.k)}"${S.tOpen[g.k]===false?'':' open'}><summary><span><b>Torreta ${n+1}${lab?' · '+esc(lab):''}</b><small>${hs.length} ${hs.length>1?'armas':'arma'} ${sz}${hs.some(h=>h.rq)?' · exclusivas':''}${g.tn&&!/manned turret/i.test(g.tn)?' · '+esc(g.tn):g.tn?' · tripulada':''}</small></span><b class="num">${fmt(d)}</b></summary>
+      <div class="in">${g.ix.map(i=>hpRow(S.hps[i],i)).join('')}${hs.length>1?`<div class="row" style="margin-top:6px"><button class="btn" data-ta="${esc(g.k)}">Misma arma en toda la torreta</button></div>`:''}</div></details>`}).join('')}
+  {const t=mpTot();$('#mpSum').innerHTML=S.mp.length?`<div>Total<b>${t.n}</b>${['M','T','B'].filter(k=>t.kd[k]).map(k=>t.kd[k]+' '+(t.kd[k]>1?MKP[k]:MKN[k].toLowerCase())).join(' · ')||'–'}</div><div>Daño de la salva<b>${fmt(t.d)}</b>todos a la vez</div><div>Por señal<b>${['IR','EM','CS'].map(k=>t.sg[k]).join(' / ')}</b>IR / EM / CS</div>`:'';
+   $('#mps').innerHTML=S.mp.length?S.mp.map((h,i)=>{const r=RMAP.get(h.rk),rb=r&&!rfits(r,h),ms=h.ms.map(id=>MMAP.get(id)),ok=r&&!rb?ms.filter(m=>mfits(m,r)):[],u=[...new Set(h.ms.filter(Boolean))],m0=MMAP.get(u[0]);
+     const mt=!r?'<b>— Sin rack —</b><small>Elige primero el rack</small>':!u.length?`<b>— Vacío —</b><small>Admite ${r.cnt} × ${r.mn<r.mx?`S${r.mn}–S${r.mx}`:'S'+r.mx}</small>`:u.length>1?`<b>Mezcla de ${u.length} tipos</b><small>${ok.length}/${r.cnt} cargados</small>`:`<b>${ok.length} × ${esc(m0?.n||'')}</b><small>${m0&&mfits(m0,r)?`<span class="sig ${m0.sig}">${m0.sig}</span> ${fmt(m0.dmg)} c/u · ${esc(m0.m)}`:'no cabe en este rack'}</small>`;
+     return `<div class="mpr"><div class="hd"><span>Lanzador ${i+1} · S${h.s}${h.rq?' · exclusivo':''}${h.ed?'':' · integrado'}</span><b>${fmt(ok.reduce((a,m)=>a+m.dmg,0))}</b></div><div class="row2">
+       <button class="pk" type="button" data-rk="${i}"${h.ed?'':' disabled'}>${r?`<b>${esc(r.n)}</b><small>${rb?'no cabe en este lanzador':`Rack S${r.s} · ${r.cnt} × ${r.mn<r.mx?`S${r.mn}–S${r.mx}`:'S'+r.mx}`}</small>`:'<b>— Vacío —</b><small>Toca para elegir rack</small>'}</button>
+       <button class="pk" type="button" data-mi="${i}"${!r||rb||h.me===false?' disabled':''}>${mt}</button></div></div>`}).join(''):'<p class="empty">Esta nave no lleva lanzadores de misiles.</p>'}
+  renderComps(o);
+  drawShip(o);
+  const t=S.t;
+  $('#tgt').innerHTML=`<b>${esc(S.t.n)}</b><small>${fmt(S.t.sh)} escudo · ${fmt(S.t.hu)} casco</small>`;$('#tSh').value=Math.round(t.sh);$('#tHu').value=Math.round(t.hu);$('#tAb').value=Math.round(t.abP*100);
+  $('#acc').value=S.acc;$('#accV').textContent=S.acc+' %';
+  $('#ttk').textContent=tfmt(k.t);
+  $('#ttkInfo').textContent=!isFinite(k.t)?'Sin daño útil contra este objetivo':isFinite(k.s)?(k.s===0?'Sin escudo: todo al casco':`Escudo caído en ${tfmt(k.s)}, casco en ${tfmt(k.t-k.s)} más`):'El balístico atraviesa y destruye el casco antes de tumbar el escudo';
+  const sp=isFinite(k.s)&&isFinite(k.t)?k.s/k.t*100:0;
+  $('#ttkBar').innerHTML=isFinite(k.t)?`<i style="width:${sp}%;background:var(--en)"></i><i style="width:${100-sp}%;background:var(--acc)"></i>`:'';
+  $('#tinfo').innerHTML=[['Regeneración escudo',fmt(t.rg)+' HP/s'],['Blindaje',fmt(t.ar)+' HP'],['Daño energía al casco','×'+(+t.mE).toFixed(2)],['Daño balístico al casco','×'+(+t.mP).toFixed(2)]].map(x=>`<div>${x[0]}<b>${x[1]}</b></div>`).join('');
+  $('#distNote').textContent=(o.D?`Distorsión: ${fmt(o.D*S.acc/100)} DPS efectivos; casi no daña el escudo y no daña el casco, pero apaga componentes. `:'')+(isFinite(o.ammo)&&isFinite(k.t)&&o.ammo<k.t?`Atención: la munición balística se agota en ${tfmt(o.ammo)}, antes de destruir el objetivo.`:'');
+  const sh=shipById(S.ship);
+  {const he=curHg(),cf=curCfg();
+   if(cf){Object.assign(cf,snap());const nn=cf.name.replace(/· [\d.,\s]+ DPS$/,'· '+fmt(o.dps)+' DPS');if(nn!==cf.name){if($('#saveName').value===cf.name)$('#saveName').value=nn;cf.name=nn}}
+   if(!$('#saveName').dataset.touched)$('#saveName').value=cf?cf.name:`${he&&he.nick?he.nick:sh?sh.n:'Nave'} · ${fmt(o.dps)} DPS`;
+   $('#cfgEd').hidden=!cf;if(cf)$('#cfgEd').innerHTML=`Modificando «<b>${esc(cf.name)}</b>». Cada cambio se guarda solo; usa «Guardar como nueva» si quieres conservar la original.`;
+   $('#save').textContent=cf?'Guardar cambios':he?'Guardar en esta nave':'Guardar';$('#saveNew').hidden=!cf;
+   $('#toHg').hidden=!!he;if(he)$('#qHg').classList.remove('on');
+   const bn=$('#hgBan');bn.hidden=!he;if(he)bn.innerHTML=`<span>Equipando de tu hangar: <b>${esc(he.nick||sh.n)}</b>${he.nick?' · '+esc(sh.n):''}${cf?` · «${esc(cf.name)}»`:''}. ${cf?'Los cambios se guardan automáticamente.':'Lo que guardes queda en esta nave.'}</span><button class="btn" id="hgOut">Desvincular</button>`}
+  save();
+}
+
+function renderList(){
+  reW();
+  const q=$('#q').value.trim().toLowerCase(),fs=S.fs??0,ft=S.ft??'',so=$('#sort').value;
+  let ws=[...WMAP.values()].filter(w=>(!fs||(fs===8?w.s>=8:w.s===fs))&&(!ft||w.t===ft)&&(!q||(w.n+' '+w.m+' '+w.c).toLowerCase().includes(q)));
+  ws.sort((a,b)=>so==='n'?a.n.localeCompare(b.n):(b[so]||0)-(a[so]||0));
+  const mx=Math.max(1,...ws.map(w=>w.dps));
+  $('#fSize').innerHTML=[0,1,2,3,4,5,6,7,8].map(z=>`<button class="chip" data-fs="${z}" aria-pressed="${fs===z}">${z?z===8?'S8+':'S'+z:'Todos'}</button>`).join('');
+  $('#fType').innerHTML=['','E','P','D'].map(t=>`<button class="chip" data-ft="${t}" aria-pressed="${ft===t}">${t?TN[t]:'Todo daño'}</button>`).join('');
+  $('#wCount').textContent=ws.length+' armas';
+  $('#wl').innerHTML=ws.length?ws.map(w=>`<div class="wp"><div class="top"><div><h3>${esc(w.n)} <span class="note">S${w.s}${w.lk?' · exclusiva de nave':''}${w.mod?' · editada':''}${w.cu?' · propia':''}</span></h3><div class="meta">${esc(w.m)} · ${esc(w.c)} · <span class="${w.t.toLowerCase()}">${TN[w.t]}</span></div></div><div class="num ${w.t.toLowerCase()}">${fmt(w.dps)}<div class="note" style="font-family:Inter">DPS</div></div></div>
+  <div class="bar"><i style="width:${(w.sus??w.dps)/mx*100}%;background:${TC[w.t]}"></i><i style="width:${(w.dps-(w.sus??w.dps))/mx*100}%;background:${TC[w.t]};opacity:.4"></i></div>
+  <div class="meta">Sostenido ${fmt(w.sus??w.dps)} · ${w.a?fmt(w.a)+' por disparo · '+fmt(w.r)+'/min':'haz continuo'} · ${fmt(w.v)} m/s · alcance ${fmt(w.rng)} m${w.am?' · '+w.am+' balas ('+tfmt(w.am/(w.r/60))+')':''}</div>
+  <div class="row" style="margin-top:6px"><button class="btn" data-e="${esc(w.id)}">Editar</button>${w.mod?`<button class="btn" data-r="${esc(w.id)}">Restaurar</button>`:''}${w.cu?`<button class="btn" data-x="${esc(w.id)}">Eliminar</button>`:''}</div>
+  <form class="ed grid2" data-f="${esc(w.id)}"><label>Daño por disparo<input name="a" type="number" step="any" min="0" value="${+w.a.toFixed(2)}"></label><label>Disparos/min<input name="r" type="number" step="any" min="1" value="${w.r}"></label><div class="row" style="align-self:end"><button class="btn pri">Guardar</button></div></form></div>`).join(''):'<p class="empty">Ninguna arma coincide.</p>';
+}
+
+function renderCmp(){
+  reW();
+  const miss=S.saved.filter(x=>!IMG.has(x.ship));if(miss.length)Promise.all(miss.map(x=>img(x.ship))).then(()=>{if(location.hash==='#comparar')renderCmp()});
+  $('#cmpNote').textContent=`Modo ${S.mode==='s'?'sostenido':'ráfaga'}, contra ${S.t.n}, precisión ${S.acc} %${S.tur?', con torretas':''}.`;
+  const L=S.saved.map(s=>({...s,o:totals(s.hps)}));
+  const mx=Math.max(1,...L.map(x=>x.o.dps));
+  $('#cl').innerHTML=L.length?L.map((x,i)=>{const k=ttk(x.o);const u=IMG.get(x.ship),lu=logoUrl(shipById(x.ship)?.m);return `<div class="cmp"><div class="top"><div class="row" style="flex-wrap:nowrap"><div class="thumb${!u&&lu?' lg':''}" style="${u?`background-image:url('${u}')`:lu?`background-image:url('${lu}')`:''}"></div><h3 style="margin:0;font-size:16px">${esc(x.name)}</h3></div><span class="num" style="font-size:22px;font-weight:700;color:var(--acc)">${fmt(x.o.dps)}</span></div>
+  <div class="bar">${['E','P','D'].map(t=>`<i style="width:${x.o[t]/mx*100}%;background:${TC[t]}"></i>`).join('')}</div>
+  <div class="meta">Ráfaga ${fmt(x.o.alpha)} · TTK ${tfmt(k.t)} · ${x.hps.length} anclajes</div>
+  <div class="row" style="margin-top:6px"><button class="btn" data-l="${i}">Cargar</button><button class="btn" data-dl="${i}">Eliminar</button></div></div>`}).join(''):'<p class="empty">Aún no has guardado equipamientos. Guárdalos desde «Equipar».</p>';
+}
+
+function route(){
+  const v=['equipar','hangar','armas','comparar'].includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+  if(v==='armas')renderList();else if(v==='comparar')renderCmp();else if(v==='hangar')renderHangar();else renderBuild();
+}
+
+function bind(){
+  $('#nS').innerHTML=[1,2,3,4,5,6,7,8,9,10,11,12].map(z=>`<option>${z}</option>`).join('');
+  const shipItems=()=>SHIPS.map(s=>({id:s.id,n:s.n,sub:[s.role,s.dim&&s.dim[0]?s.dim[0]+' m':''].filter(Boolean).join(' · '),g:s.m,val:(()=>{const pl=s.hp.filter(h=>h.k!=='T').length,tu=s.hp.length-pl;return pl?pl+' armas':tu?tu+' en torretas':'sin armas'})()})).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n));
+  $('#shipSel').onclick=()=>openPick({title:'Elegir nave',items:shipItems(),cur:S.ship,onPick:id=>{if(!id||id===S.ship)return;push();S.cur=null;S.cfg=null;S.ship=id;S.hps=stockHps(S.ship);S.cp=stockCp(S.ship);S.mp=stockMp(S.ship);delete $('#saveName').dataset.touched;renderBuild()}});
+  $('#tgt').onclick=()=>openPick({title:'Nave objetivo',items:shipItems().map(x=>{const s=shipById(x.id);return{...x,val:fmt(s.sh+s.hu)+' HP'}}),cur:S.tgt,onPick:id=>{if(!id)return;setTarget(id);renderBuild()}});
+  const wPick=(i,title)=>{const h=S.hps[i];
+    const its=[...WMAP.values()].filter(x=>fits(x,h)).sort((a,b)=>b.s-a.s||dps(b)-dps(a)).map(x=>({id:x.id,n:x.n,sub:`${x.m} · ${x.c}`,g:'Tamaño '+x.s,val:fmt(dps(x))+' DPS',cls:x.t.toLowerCase()}));
+    return its};
+  const hpClick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+    if(b.dataset.w!=null){const i=+b.dataset.w,h=S.hps[i];openPick({title:`${h.k==='T'?'Torreta':'Arma del piloto'} · S${h.mn!=null&&h.mn<h.s?h.mn+'–S'+h.s:h.s}`,items:wPick(i),cur:h.w,empty:true,onPick:id=>{push();S.hps[i].w=id||null;renderBuild()}});return}
+    if(b.dataset.ta!=null){const ix=S.hps.map((h,i)=>i).filter(i=>S.hps[i].k==='T'&&(S.hps[i].hn||'t'+i)===b.dataset.ta);
+      const its=[...WMAP.values()].filter(x=>ix.every(i=>fits(x,S.hps[i]))).sort((a,b)=>b.s-a.s||dps(b)-dps(a)).map(x=>({id:x.id,n:x.n,sub:`${x.m} · ${x.c}`,g:'Tamaño '+x.s,val:fmt(dps(x))+' DPS',cls:x.t.toLowerCase()}));
+      openPick({title:`Toda la torreta (${ix.length} armas)`,items:its,empty:true,onPick:id=>{push();ix.forEach(i=>S.hps[i].w=id||null);renderBuild()}});return}
+    push();
+    if(b.dataset.i){const h=S.hps[b.dataset.i];if(h.rq||h.hn||h.k==='T')return;h.s=h.s%12+1;h.mn=h.s}
+    else if(b.dataset.d){S.hps.splice(+b.dataset.d,1)}
+    renderBuild()};
+  $('#hps').onclick=hpClick;$('#tps').onclick=hpClick;
+  $('#tps').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.tk!=null){S.tOpen??={};S.tOpen[d.dataset.tk]=d.open;save()}},true);
+  $('#mpStock').onclick=()=>{push();S.mp=stockMp(S.ship);renderBuild()};
+  $('#mps').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+    if(b.dataset.rk!=null){const i=+b.dataset.rk,h=S.mp[i];
+      const its=[...RMAP.values()].filter(x=>rfits(x,h)).sort((a,b)=>b.s-a.s||b.cnt*b.mx-a.cnt*a.mx).map(x=>({id:x.id,n:x.n,sub:`${x.cnt} × ${x.mn<x.mx?`S${x.mn}–S${x.mx}`:'S'+x.mx} · ${x.ty.split('').map(k=>MKP[k]).join(', ')}`,g:'Rack tamaño '+x.s,val:x.cnt+'×S'+x.mx}));
+      openPick({title:`Rack para lanzador S${h.s}`,items:its,cur:h.rk,empty:true,onPick:id=>{push();const r=RMAP.get(id),prev=h.ms.find(Boolean);h.rk=id||null;
+        h.ms=r?Array.from({length:r.cnt},(_,k)=>mfits(MMAP.get(h.ms[k]),r)?h.ms[k]:mfits(MMAP.get(prev),r)?prev:null):[];renderBuild()}});return}
+    if(b.dataset.mi!=null){const i=+b.dataset.mi,h=S.mp[i],r=RMAP.get(h.rk);if(!r)return;
+      const its=[...MMAP.values()].filter(m=>mfits(m,r)).sort((a,b)=>b.s-a.s||b.dmg-a.dmg).map(m=>({id:m.id,n:m.n,sub:`${MKN[m.k]} S${m.s} · ${SIGN[m.sig]||m.sig} · ${m.m}${m.lt!=null?' · fijado '+m.lt+' s':''}`,g:SIGN[m.sig]||'Otros',val:fmt(m.dmg),cls:''}));
+      its.sort((a,b)=>a.g.localeCompare(b.g));
+      openPick({title:`${r.cnt} × S${r.mx} en ${r.n}`,items:its,cur:h.ms.find(Boolean)||null,empty:true,onPick:id=>{push();h.ms=Array(r.cnt).fill(id||null);renderBuild()}})}};
+  $('#cps').addEventListener('click',e=>{const b=e.target.closest('button[data-c]');if(!b||b.disabled)return;const i=+b.dataset.c,h=S.cp[i];
+    const its=[...CMAP.values()].filter(x=>cfits(x,h)).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n)).map(x=>({id:x.id,n:x.n,sub:`${x.m} · ${CLS[x.cl]||x.cl}`,g:'Clase '+x.g,val:cstat(x)}));
+    openPick({title:`${CTN[h.t]} S${h.s}`,items:its,cur:h.w,empty:true,onPick:id=>{push();S.cp[i].w=id||null;renderBuild()}})});
+  $('#mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.m;renderBuild()};
+  $('#tur').onchange=e=>{S.tur=e.target.checked;renderBuild()};
+  $('#addHp').onclick=()=>{push();S.hps.push({s:3,mn:3,w:null,k:'P'});renderBuild()};
+  $('#imgIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+    try{const bm=await createImageBitmap(f),k=Math.min(1,1600/bm.width),c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+      const u=c.toDataURL('image/jpeg',.85);IMG.set(S.ship,u);try{await IDB.set(S.ship,u)}catch(x){}renderPres()}catch(x){$('#pSub').textContent='No se pudo leer esa imagen'}};
+  $('#imgDel').onclick=async()=>{IMG.set(S.ship,null);try{await IDB.del(S.ship)}catch(x){}renderPres()};
+  $('#cpStock').onclick=()=>{push();S.cp=stockCp(S.ship);renderBuild()};
+  $('#cps').onchange=e=>{const i=e.target.dataset.c;if(i==null)return;push();S.cp[i].w=e.target.value||null;renderBuild()};
+  $('#tgtMe').onclick=()=>{const m=ship2(),sh=m.sh;S.tgt='';S.t={n:'mi '+sh.n,sh:m.hp,hu:sh.hu,abP:m.ab,rE:0,rP:m.rP,rD:m.rD,mE:sh.mE,mP:sh.mP,ar:sh.ar,rg:m.rg};renderBuild()};
+  $('#stock').onclick=()=>{push();S.hps=stockHps(S.ship);renderBuild()};
+  $('#fillBest').onclick=()=>{push();const ws=[...WMAP.values()];for(const h of S.hps){const c=ws.filter(w=>fits(w,h)&&w.t!=='D').sort((a,b)=>dps(b)-dps(a))[0];if(c)h.w=c.id}renderBuild()};
+  $('#undo').onclick=()=>{const p=hist.pop();if(!p)return;Object.assign(S,JSON.parse(p));route()};
+  $('#tSh').onchange=e=>{S.t.sh=Math.max(0,+e.target.value||0);renderBuild()};
+  $('#tHu').onchange=e=>{S.t.hu=Math.max(0,+e.target.value||0);renderBuild()};
+  $('#tAb').onchange=e=>{S.t.abP=Math.min(100,Math.max(0,+e.target.value||0))/100;renderBuild()};
+  $('#acc').oninput=e=>{S.acc=+e.target.value;renderBuild()};
+  $('#saveName').oninput=e=>{e.target.dataset.touched=1};
+  const newCfg=n=>{const he=curHg(),c={id:cfgId(),name:n,ship:S.ship,hg:he?he.id:undefined,...snap()};S.saved.push(c);S.cfg=c.id;return c};
+  const svMsg=(n,he)=>$('#saveMsg').textContent=he?`«${n}» guardado en ${he.nick||shipById(he.ship).n} de tu hangar.`:`«${n}» guardado. Míralo en Comparar.`;
+  $('#save').onclick=()=>{const n=$('#saveName').value.trim()||'Equipamiento',cf=curCfg(),he=curHg();
+    if(cf){cf.name=n;Object.assign(cf,snap());$('#saveMsg').textContent=`Cambios guardados en «${n}».`}
+    else{newCfg(n);svMsg(n,he)}
+    $('#saveName').dataset.touched=1;save();renderBuild()};
+  $('#saveNew').onclick=()=>{let n=$('#saveName').value.trim()||'Equipamiento';const cf=curCfg();if(cf&&n===cf.name)n+=' (copia)';newCfg(n);svMsg(n,curHg());$('#saveName').value=n;$('#saveName').dataset.touched=1;save();renderBuild()};
+  $('#toHg').onclick=()=>{$('#qHg').classList.toggle('on');$('#qHg').scrollIntoView({block:'nearest'})};
+  $('#qCancel').onclick=()=>$('#qHg').classList.remove('on');
+  $('#qHg').onsubmit=e=>{e.preventDefault();const nick=$('#qNick').value.trim(),x={id:'h'+Date.now(),added:Date.now(),ship:S.ship,nick,orig:$('#qOrig').value,ins:$('#qIns').value,price:null,notes:''};
+    S.hg.push(x);S.cur=x.id;const sh=shipById(S.ship);
+    let n=$('#saveName').value.trim();if(!n||!$('#saveName').dataset.touched)n=`${nick||sh.n} · ${fmt(totals(S.hps).dps)} DPS`;
+    const cf=curCfg();if(cf&&!cf.hg){cf.hg=x.id;cf.name=n}else newCfg(n);
+    e.target.reset();e.target.classList.remove('on');$('#saveName').value=n;$('#saveName').dataset.touched=1;
+    $('#saveMsg').textContent=`${nick||sh.n} añadida a tu hangar con «${n}».`;save();renderBuild()};
+  $('#q').oninput=renderList;$('#sort').onchange=renderList;
+  $('#v-armas').onclick=e=>{const b=e.target.closest('button');if(!b||b.closest('form'))return;
+    if(b.dataset.fs!=null){S.fs=+b.dataset.fs;renderList()}
+    else if(b.dataset.ft!=null){S.ft=b.dataset.ft;renderList()}
+    else if(b.dataset.e){document.querySelector(`form[data-f="${CSS.escape(b.dataset.e)}"]`).classList.toggle('on')}
+    else if(b.dataset.r){delete S.ov[b.dataset.r];save();renderList()}
+    else if(b.dataset.x){S.custom=S.custom.filter(w=>w.id!==b.dataset.x);save();renderList()}};
+  $('#wl').onsubmit=e=>{e.preventDefault();const f=e.target,id=f.dataset.f,fd=new FormData(f);
+    const o={a:+fd.get('a')||0,r:+fd.get('r')||1};
+    const cu=S.custom.find(w=>w.id===id);
+    if(cu){Object.assign(cu,o,{dps:o.a*o.r/60,sus:o.a*o.r/60});if(cu.t==='E')cu.aE=o.a;else if(cu.t==='P')cu.aP=o.a;else cu.aD=o.a}else S.ov[id]=o;
+    save();renderList()};
+  $('#newW').onclick=()=>$('#newForm').classList.toggle('on');
+  $('#newCancel').onclick=()=>$('#newForm').classList.remove('on');
+  $('#newForm').onsubmit=e=>{e.preventDefault();const am=$('#nAm').value,t=$('#nT').value,a=+$('#nA').value,r=+$('#nR').value;
+    S.custom.push({id:'c'+Date.now(),cu:1,n:$('#nN').value.trim(),m:$('#nM').value.trim()||'Propia',s:+$('#nS').value,c:$('#nC').value.trim()||'Arma',t,a,aE:t==='E'?a:0,aP:t==='P'?a:0,aD:t==='D'?a:0,r,dps:a*r/60,sus:a*r/60,v:+$('#nV').value||0,rng:null,am:am===''?null:+am});
+    e.target.reset();e.target.classList.remove('on');save();renderList()};
+  $('#cl').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.l){push();const x=S.saved[b.dataset.l];x.id??=cfgId();S.cfg=x.id;$('#saveName').value=x.name;$('#saveName').dataset.touched=1;S.cur=x.hg||null;loadCfg(x);location.hash='equipar';route()}
+    else if(b.dataset.dl){if(S.saved[+b.dataset.dl]?.id===S.cfg)S.cfg=null;S.saved.splice(+b.dataset.dl,1);save();renderCmp()}};
+  $('#pkQ').oninput=pkRender;$('#pkX').onclick=()=>closePick();
+  $('#sheet').onclick=e=>{if(e.target.id==='sheet')closePick()};
+  $('#pkList').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const f=PK.onPick,id=b.dataset.id;closePick();f(id)};
+  addEventListener('keydown',e=>{if(e.key==='Escape')closePick()});
+  addEventListener('popstate',()=>{if(PK)closePick(false)});
+  addEventListener('hashchange',route);
+}
+
+function start(){
+  try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(S&&Array.isArray(S.hps)&&S.hps.some(h=>h.mn==null)&&shipById(S.ship))S.hps=stockHps(S.ship);
+  if(!S||!Array.isArray(S.hps)||!shipById(S.ship)){S={ship:'AEGS_Gladius',hps:stockHps('AEGS_Gladius'),mode:'b',tur:false,acc:60,saved:[],custom:[],ov:{}};setTarget('AEGS_Sabre')}
+  S.saved??=[];S.custom??=[];S.ov??={};S.mode??='b';
+  if(!Array.isArray(S.cp))S.cp=stockCp(S.ship);
+  if(!Array.isArray(S.mp))S.mp=stockMp(S.ship);
+  S.hg??=[];S.cur??=null;S.cfg??=null;S.saved.forEach(c=>{c.id??=cfgId()});
+  if(!S.t)setTarget('AEGS_Sabre');
+  $('#ver').textContent=`Star Citizen ${D.ver.split('.').slice(0,3).join('.').replace('-LIVE','')} LIVE · herramienta no oficial`;
+  $('#foot').textContent=`Datos extraídos de los archivos del juego, versión ${D.ver} (vía scunpacked-data de la Star Citizen Wiki): ${BASE.length} armas y ${SHIPS.length} naves. Herramienta de fans, sin relación con Cloud Imperium Games.`;
+  $('#load').remove();
+  bind();bindHangar();route();
+  if('serviceWorker' in navigator&&location.protocol==='https:'&&location.hostname!=='appassets.androidplatform.net')navigator.serviceWorker.register('sw.js').catch(()=>{});
+  fetch('logos/logos.json').then(r=>r.ok?r.json():{}).then(j=>{if(j&&typeof j==='object'){LOGO=j;route()}}).catch(()=>{});
+}
+
+(async()=>{
+  try{
+    const r=await fetch('data.json');
+    const rd=r.body.getReader();let got=0,ch=[];
+    for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('#load').textContent=`Cargando datos del juego… ${Math.round(got/1024)} KB`}
+    D=JSON.parse(new TextDecoder().decode(await new Blob(ch).arrayBuffer()));
+    BASE=D.w.map(norm);SHIPS=D.s;CMAP=new Map((D.c||[]).map(c=>[c.id,c]));RMAP=new Map((D.r||[]).map(c=>[c.id,c]));MMAP=new Map((D.m||[]).map(c=>[c.id,c]));
+    start();
+  }catch(e){$('#load').textContent='No se pudieron cargar los datos: '+e.message}
+})();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Claves de firma: guárdalas fuera de GitHub
+*.keystore
+*.jks
+*.idsig
+android/build/
+android/assets/

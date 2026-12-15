@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.fanapps.dpscalc" android:versionCode="9" android:versionName="1.8">
+  <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <supports-screens android:anyDensity="true" android:smallScreens="true" android:normalScreens="true" android:largeScreens="true" android:xlargeScreens="true"/>
+  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:allowBackup="true"
+      android:theme="@android:style/Theme.Material.NoActionBar" android:hardwareAccelerated="true">
+    <meta-data android:name="android.max_aspect" android:value="4.0"/>
+    <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+        android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
+      <meta-data android:name="android.max_aspect" android:value="4.0"/>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
