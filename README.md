@@ -14,13 +14,23 @@ Qué hace:
 
 ## Dos versiones
 
-| | Android | iPhone y iPad |
-|---|---|---|
-| Qué es | App nativa (APK) | App web instalable (PWA) |
-| Dónde está | `docs/ProteoDPS.apk` | `docs/` (se publica con GitHub Pages) |
-| Código | `android/` + `docs/` | `docs/` |
+| | Android | iPhone y iPad | PC | Web |
+|---|---|---|---|---|
+| Qué es | App nativa (APK) | App web instalable (PWA) | App de escritorio (Electron) | Página web |
+| Dónde está | `docs/ProteoDPS.apk` | `docs/` con GitHub Pages | Releases (zips de Windows y Linux) | `docs/` con GitHub Pages |
+| Código | `android/` + `docs/` | `docs/` | `desktop/` + `docs/` | `docs/` |
 
-Las dos usan la misma app (`docs/index.html` y `docs/data.json`), así que funcionan igual.
+Todas usan la misma app (`docs/index.html` y `docs/data.json`), así que funcionan igual.
+
+### PC (Windows y Linux)
+
+App de escritorio hecha con Electron, en `desktop/`. Los zips ya compilados se publican en **Releases** del repositorio porque pesan más de 100 MB (el límite de GitHub para archivos dentro del repositorio).
+
+- **Windows:** descomprime `ProteoDPS-1.8.0-Windows-x64.zip` y abre `ProteoDPS.exe`. No necesita instalación. La primera vez, Windows SmartScreen puede avisar porque el programa no está firmado: pulsa «Más información» y luego «Ejecutar de todas formas».
+- **Linux:** descomprime `ProteoDPS-1.8.0-Linux-x64.zip` y ejecuta `proteodps`.
+- **Alternativa sin descargar nada:** abre la versión web en Chrome o Edge y pulsa el icono «Instalar» de la barra de direcciones.
+
+Para compilar: `desktop/build.sh` con los zips oficiales de Electron (ver los comentarios del script).
 
 ### Instalar en Android
 
