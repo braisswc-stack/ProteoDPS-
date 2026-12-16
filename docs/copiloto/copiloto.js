@@ -9,9 +9,10 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
+let MICS = [];
 let CAT = null, DEF = null, VOZ = {}, USER = {}, AMINFO = null, GAMEVER = '';
 let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
 
@@ -187,9 +188,13 @@ function onHelper(e) {
 function helperLine(l) {
   if (!l) return;
   const [t, a, b] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') startListen(); else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); }
   else if (t === 'LEVEL') level(+a);
+  else if (t === 'DEVICES') {
+    try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
+    render();
+  }
   else if (t === 'SIGNAL') { const M = {TooNoisy: 'hay demasiado ruido de fondo', NoSignal: 'no llega sonido del micrófono', TooLoud: 'el micrófono satura: baja su volumen', TooSoft: 'te oigo muy bajo: sube el volumen del micrófono o acércate', TooFast: 'hablas muy rápido', TooSlow: 'hablas muy despacio'}; if (M[a]) diag('Aviso de Windows: ' + M[a] + '.'); }
   else if (t === 'REJECTED') rejected(+a, +b);
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
@@ -216,7 +221,8 @@ function startListen() {
   allCmds().forEach(c => { if (c.off) return; c.f.forEach(f => { const k = f.toLowerCase().trim(); if (k && !seen.has(k)) { seen.add(k); PHR.push({f: k, id: c.id}); } }); });
   Object.keys(META).forEach(f => PHR.push({f, meta: META[f]}));
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(PHR.map(p => p.f)))));
-  send('LISTEN es-ES ' + b64);
+  const m = MICS.find(x => x.name === ST.mic);
+  send('LISTEN es-ES ' + (m ? m.id : -1) + ' ' + b64);
 }
 
 /* ---------- ejecutar órdenes ---------- */
@@ -285,6 +291,7 @@ function render() {
   <div class="card"><div class="cop-head"><div><h2 style="margin:0">Copiloto</h2><p class="note" style="margin:4px 0 0">Órdenes de voz para Star Citizen. Funciona con el juego en primer plano.</p></div>
     <span class="pill ${listening && !paused ? 'on' : ''}"><i></i>${listening ? paused ? 'En pausa' : 'Escuchando' : 'Apagada'}</span></div>
     <p id="copSt" class="${statusCls}">${esc(statusTxt || (app ? '' : 'Vista previa: en la web se puede configurar todo, pero solo la app de PC escucha y pulsa teclas.'))}</p>
+    ${app ? `<label style="margin-bottom:8px">Micrófono <select id="copMic"><option value="">Predeterminado de Windows</option>${MICS.map(m => `<option ${m.name === ST.mic ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}${ST.mic && !MICS.some(m => m.name === ST.mic) ? `<option selected>${esc(ST.mic)}</option>` : ''}</select></label>` : ''}
     <div class="mic" title="Nivel del micrófono"><i id="copLvl"></i></div><p id="copDiag" class="warn" hidden></p>
     <div class="row"><button class="btn pri" id="copOn">${listening || helper ? 'Reiniciar copiloto' : 'Activar copiloto'}</button>
       ${helper ? '<button class="btn" id="copOff">Apagar</button>' : ''}
@@ -429,6 +436,7 @@ function bindUI() {
     else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
   });
   root.addEventListener('change', async e => {
+    if (e.target.id === 'copMic') { ST.mic = e.target.value; save(); maxLvl = 0; if (helper) { listening = false; startListen(); setStatus('Cambiando de micrófono…', 'note'); } return; }
     if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
     else if (e.target.id === 'copFile' && e.target.files[0]) {
       try { setUser(await e.target.files[0].text(), e.target.files[0].name); render(); } catch (err) { setStatus(err.message, 'bad'); render(); }

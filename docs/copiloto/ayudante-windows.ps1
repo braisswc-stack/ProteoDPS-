@@ -12,8 +12,94 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Speech.AudioFormat;
 using System.Speech.Recognition;
 using System.Threading;
+using System.IO;
+using System.Text;
+using System.Collections.Concurrent;
+
+// Captura de un micrófono concreto con WinMM (waveIn), para no depender del predeterminado de Windows.
+public class MicStream : Stream {
+    [StructLayout(LayoutKind.Sequential)] struct WAVEFORMATEX { public ushort wFormatTag, nChannels; public uint nSamplesPerSec, nAvgBytesPerSec; public ushort nBlockAlign, wBitsPerSample, cbSize; }
+    [StructLayout(LayoutKind.Sequential)] struct WAVEHDR { public IntPtr lpData; public uint dwBufferLength, dwBytesRecorded; public IntPtr dwUser; public uint dwFlags, dwLoops; public IntPtr lpNext, reserved; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct WAVEINCAPS { public ushort wMid, wPid; public uint vDriverVersion; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szPname; public uint dwFormats; public ushort wChannels, wReserved1; }
+    [DllImport("winmm.dll")] public static extern int waveInGetNumDevs();
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode, EntryPoint = "waveInGetDevCapsW")] public static extern int waveInGetDevCaps(IntPtr id, out WAVEINCAPS caps, int size);
+    [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr h, IntPtr id, ref WAVEFORMATEX fmt, IntPtr cb, IntPtr inst, int flags);
+    [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInUnprepareHeader(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInStart(IntPtr h);
+    [DllImport("winmm.dll")] static extern int waveInReset(IntPtr h);
+    [DllImport("winmm.dll")] static extern int waveInClose(IntPtr h);
+
+    const int NBUF = 8, BUFSZ = 3200; // 8 x 100 ms a 16 kHz, 16 bits, mono
+    IntPtr h; IntPtr[] hdrs = new IntPtr[NBUF]; AutoResetEvent ev = new AutoResetEvent(false);
+    BlockingCollection<byte[]> q = new BlockingCollection<byte[]>(200);
+    byte[] cur; int curPos; long pos; volatile bool running = true; Thread th;
+    static int HSZ = Marshal.SizeOf(typeof(WAVEHDR));
+
+    public static string List() {
+        StringBuilder sb = new StringBuilder();
+        int n = waveInGetNumDevs();
+        for (int i = 0; i < n; i++) {
+            WAVEINCAPS c; if (waveInGetDevCaps((IntPtr)i, out c, Marshal.SizeOf(typeof(WAVEINCAPS))) == 0) sb.Append(i).Append('\t').Append(c.szPname).Append('\n');
+        }
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(sb.ToString()));
+    }
+    public MicStream(int device) {
+        WAVEFORMATEX f = new WAVEFORMATEX(); f.wFormatTag = 1; f.nChannels = 1; f.nSamplesPerSec = 16000; f.wBitsPerSample = 16;
+        f.nBlockAlign = 2; f.nAvgBytesPerSec = 32000;
+        int r = waveInOpen(out h, (IntPtr)device, ref f, ev.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, 0x00050000);
+        if (r != 0) throw new Exception("No se puede abrir el micrófono " + device + " (error " + r + ")");
+        for (int i = 0; i < NBUF; i++) {
+            WAVEHDR w = new WAVEHDR(); w.lpData = Marshal.AllocHGlobal(BUFSZ); w.dwBufferLength = BUFSZ;
+            hdrs[i] = Marshal.AllocHGlobal(HSZ); Marshal.StructureToPtr(w, hdrs[i], false);
+            waveInPrepareHeader(h, hdrs[i], HSZ); waveInAddBuffer(h, hdrs[i], HSZ);
+        }
+        th = new Thread(Loop); th.IsBackground = true; th.Start();
+        waveInStart(h);
+    }
+    void Loop() {
+        while (running) {
+            ev.WaitOne(200);
+            for (int i = 0; i < NBUF && running; i++) {
+                WAVEHDR w = (WAVEHDR)Marshal.PtrToStructure(hdrs[i], typeof(WAVEHDR));
+                if ((w.dwFlags & 1) == 0) continue; // WHDR_DONE
+                if (w.dwBytesRecorded > 0) { byte[] b = new byte[w.dwBytesRecorded]; Marshal.Copy(w.lpData, b, 0, b.Length); q.TryAdd(b); }
+                waveInAddBuffer(h, hdrs[i], HSZ);
+            }
+        }
+    }
+    public override int Read(byte[] buffer, int offset, int count) {
+        int done = 0;
+        while (done == 0) {
+            if (cur == null || curPos >= cur.Length) { if (!running) return 0; if (!q.TryTake(out cur, 500)) continue; curPos = 0; }
+            int n = Math.Min(count, cur.Length - curPos);
+            Buffer.BlockCopy(cur, curPos, buffer, offset, n); curPos += n; done = n;
+        }
+        pos += done; return done;
+    }
+    protected override void Dispose(bool disposing) {
+        if (running) {
+            running = false; try { th.Join(500); } catch { }
+            waveInReset(h);
+            for (int i = 0; i < NBUF; i++) { waveInUnprepareHeader(h, hdrs[i], HSZ); WAVEHDR w = (WAVEHDR)Marshal.PtrToStructure(hdrs[i], typeof(WAVEHDR)); Marshal.FreeHGlobal(w.lpData); Marshal.FreeHGlobal(hdrs[i]); }
+            waveInClose(h);
+        }
+        base.Dispose(disposing);
+    }
+    public override bool CanRead { get { return true; } }
+    public override bool CanSeek { get { return false; } }
+    public override bool CanWrite { get { return false; } }
+    public override long Length { get { return -1; } }
+    public override long Position { get { return pos; } set { } }
+    public override void Flush() { }
+    public override long Seek(long o, SeekOrigin so) { return 0; }
+    public override void SetLength(long v) { }
+    public override void Write(byte[] b, int o, int c) { }
+}
 
 public static class ProteoCopiloto {
     [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr extra; }
@@ -58,7 +144,9 @@ public static class ProteoCopiloto {
         foreach (RecognizerInfo r in SpeechRecognitionEngine.InstalledRecognizers()) l.Add(r.Culture.Name);
         return l.Count == 0 ? "-" : string.Join(",", l.ToArray());
     }
-    public static string Listen(string culture, string[] phrases) {
+    static MicStream mic;
+    public static string Devices() { return "DEVICES " + MicStream.List(); }
+    public static string Listen(string culture, int device, string[] phrases) {
         Stop();
         RecognizerInfo ri = null;
         foreach (RecognizerInfo r in SpeechRecognitionEngine.InstalledRecognizers()) {
@@ -73,7 +161,11 @@ public static class ProteoCopiloto {
         GrammarBuilder gb = new GrammarBuilder(new Choices(uniq.ToArray()));
         gb.Culture = ri.Culture;
         eng.LoadGrammar(new Grammar(gb));
-        eng.SetInputToDefaultAudioDevice();
+        if (device < 0) eng.SetInputToDefaultAudioDevice();
+        else {
+            mic = new MicStream(device);
+            eng.SetInputToAudioStream(mic, new SpeechAudioFormatInfo(16000, AudioBitsPerSample.Sixteen, AudioChannel.Mono));
+        }
         eng.SpeechRecognized += delegate (object s, SpeechRecognizedEventArgs e) {
             int n;
             if (!idx.TryGetValue(e.Result.Text, out n)) return;
@@ -95,11 +187,13 @@ public static class ProteoCopiloto {
             Out("SIGNAL " + e.AudioSignalProblem.ToString());
         };
         eng.RecognizeAsync(RecognizeMode.Multiple);
-        return "LISTENING " + ri.Culture.Name + " " + uniq.Count;
+        return "LISTENING " + ri.Culture.Name + " " + uniq.Count + " " + device;
     }
     public static void Stop() {
-        if (eng == null) return;
-        try { eng.RecognizeAsyncCancel(); eng.Dispose(); } catch { }
+        if (eng == null) { if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } return; }
+        try { eng.RecognizeAsyncCancel(); } catch { }
+        if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } // el micrófono deja de dar audio: el motor termina
+        try { eng.SetInputToNull(); eng.Dispose(); } catch { }
         eng = null;
     }
 }
@@ -111,16 +205,18 @@ try {
 }
 [Console]::Out.WriteLine('READY'); [Console]::Out.Flush()
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-    $p = $line.Trim().Split(' ', 3)
+    $p = $line.Trim().Split(' ', 4)
     try {
         switch ($p[0]) {
             'LISTEN' {
-                $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[2]))
+                # LISTEN <cultura> <micrófono: -1 = predeterminado> <frases en base64>
+                $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[3]))
                 $phr = [string[]](ConvertFrom-Json $json)
-                [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], $phr))
+                [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], [int]$p[2], $phr))
             }
+            'DEVICES' { [Console]::Out.WriteLine([ProteoCopiloto]::Devices()) }
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
-            'KEY' { [ProteoCopiloto]::Run($p[1] + ' ' + $p[2]); [Console]::Out.WriteLine('DONE') }
+            'KEY' { [ProteoCopiloto]::Run(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }
         }
     } catch {
