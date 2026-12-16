@@ -158,6 +158,7 @@ function watch() {
 
 /* ---------- voz de la copiloto ---------- */
 let AC = null; const BUF = {};
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { try { unlockAudio(); } catch (e) {} }, {once: false, passive: true}));
 function unlockAudio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); }
 async function play(text) {
   if (!ST.voz || !text) return;
@@ -220,7 +221,8 @@ function helperLine(l) {
   }
   else if (t === 'SIGNAL') { const M = {TooNoisy: 'hay demasiado ruido de fondo', NoSignal: 'no llega sonido del micrófono', TooLoud: 'el micrófono satura: baja su volumen', TooSoft: 'te oigo muy bajo: sube el volumen del micrófono o acércate', TooFast: 'hablas muy rápido', TooSlow: 'hablas muy despacio'}; if (M[a]) diag('Aviso de Windows: ' + M[a] + '.'); }
   else if (t === 'REJECTED') rejected(+a, +b);
-  else if (t === 'FREE') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(b || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt.trim()) logE({f: txt.trim().toLowerCase(), conf: +a, st: 'libre'}); }
+  else if (t === 'FREE') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(b || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt.trim()) logE({f: txt.trim().toLowerCase(), conf: +a, st: /\bcopiloto\b/i.test(txt) ? 'rechazada' : 'libre'}); }
+  else if (t === 'ADDRESSED') { if (jsSound) say('noentiendo'); }
   else if (t === 'NODICT') { dbg('Sin dictado: ' + l.slice(7)); diag('El filtro de charla no está disponible en tu Windows (falta el dictado en español). Sube la «Seguridad al reconocer» o activa la palabra «copiloto».'); }
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
   else if (t === 'HEARD') { const res = l.split(' ')[3], num = +(l.split(' ')[4] || 0); if (res !== undefined) heardHelper(PHR[+b], +a, res, num); else heard(PHR[+b], +a); }

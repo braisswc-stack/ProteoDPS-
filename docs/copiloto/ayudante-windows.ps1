@@ -301,7 +301,7 @@ public static class ProteoCopiloto {
     static void Handle(int n, float c, int num) {
         string res = "0";
         if (n < tType.Length) {
-            bool ok = c >= Math.Max(minConf, tMin[n]);
+            bool ok = c >= (tType[n] == "chat" ? 0.5f : Math.Max(minConf, tMin[n]));
             string ty = tType[n];
             if (ok && ty == "meta") {
                 if (tMeta[n] == "pause") { paused = true; Snd(tSnd[n]); res = "pause"; }
@@ -545,7 +545,11 @@ public static class ProteoCopiloto {
             vEarly[i] = ok;
         }
     }
-    static float Thr(int i) { return Math.Max(0.6f, Math.Max(minConf, i < tMin.Length ? tMin[i] : 0)); }
+    // La charla no pulsa nada: no necesita el listón de seguridad de las órdenes
+    static float Thr(int i) {
+        if (i < tType.Length && (tType[i] == "chat")) return 0.5f;
+        return Math.Max(0.6f, Math.Max(minConf, i < tMin.Length ? tMin[i] : 0));
+    }
     static void Decide(string free, string gram, bool early) {
         string nt = Join(Norm(free)); int num = Number(nt); curText = nt; curGram = Norm(gram.Replace("[unk]", " "));
         Out("VTXT " + (early ? "1 " : "0 ") + Convert.ToBase64String(Encoding.UTF8.GetBytes(free)) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(gram)));
@@ -561,7 +565,7 @@ public static class ProteoCopiloto {
         }
         if (nt.Length > 0) {
             Out("FREE " + sc.ToString("0.000", CultureInfo.InvariantCulture) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(free)));
-            if ((" " + nt + " ").Contains(" copiloto ") && !paused) Snd(sndNoEntiendo);
+            if ((" " + nt + " ").Contains(" copiloto ") && !paused) { Snd(sndNoEntiendo); Out("ADDRESSED"); } // te hablaba a ti: que conteste algo
         }
     }
     static string Esc(string w) { return w.Replace("\\", "").Replace("\"", ""); }
