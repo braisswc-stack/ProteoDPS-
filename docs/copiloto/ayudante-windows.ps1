@@ -717,11 +717,28 @@ public static class ProteoCopiloto {
             if (c.StartsWith(kv.Key + "_", StringComparison.OrdinalIgnoreCase) && kv.Key.Length > bl) { best = kv.Value; bl = kv.Key.Length; }
         return best ?? shipDefault;
     }
+    static readonly string[] shipKeys = { "control token", "setdriver", "enterseat", "enter seat", "seatentered", "onseatenter", "local client", "pilot", "driver", "entered vehicle", "vehicle control flow" };
+    static readonly string[] shipNo = { "releas", "exitseat", "exit seat", "leav", "destr", "cleardriver", "clear driver", "despawn", "remov", "impound" };
+    static int shipDbg = 0;
+    static bool KnownShip(string cls) {
+        string c = Regex.Replace(cls, "_\\d+$", "");
+        if (ships.ContainsKey(c)) return true;
+        foreach (string k in ships.Keys) if (c.StartsWith(k + "_", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
     public static void ShipLine(string line) {
-        if (line.IndexOf("control token for", StringComparison.Ordinal) < 0 || line.IndexOf("releas", StringComparison.OrdinalIgnoreCase) >= 0) return;
+        if (line.Length < 12) return;
+        string low = line.ToLowerInvariant(), cls = null;
         Match m = Regex.Match(line, "control token for '([A-Za-z0-9_\\-]+)'");
-        if (!m.Success) return;
-        string cls = Regex.Replace(m.Groups[1].Value, "_\\d+$", "");
+        if (m.Success) cls = m.Groups[1].Value;
+        else {
+            foreach (Match t in Regex.Matches(line, "\\b([A-Z]{3,4}_[A-Za-z0-9_]+?)(?:_\\d{4,})?\\b")) if (KnownShip(t.Groups[1].Value)) { cls = t.Groups[1].Value; break; }
+            if (cls == null) return;
+            bool key = false; foreach (string k in shipKeys) if (low.Contains(k)) { key = true; break; }
+            if (!key) { if (shipDbg < 25) { shipDbg++; Out("SHIPDBG " + line.Trim().Substring(0, Math.Min(220, line.Trim().Length))); } return; }
+        }
+        foreach (string k in shipNo) if (low.Contains(k)) return;
+        cls = Regex.Replace(cls, "_\\d+$", "");
         if (cls == lastShip && (DateTime.Now - lastShipT).TotalMinutes < 15) return;
         lastShip = cls; lastShipT = DateTime.Now;
         string clip = ShipClip(cls);
@@ -739,7 +756,7 @@ public static class ProteoCopiloto {
                     if (p != cur) { cur = p; posn = -1; }
                     if (File.Exists(p)) {
                         using (FileStream fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-                            if (posn < 0) posn = fs.Length; else if (fs.Length < posn) posn = 0; // solo lo nuevo; si el juego rehace el archivo, desde el principio
+                            if (posn < 0) { posn = fs.Length; Out("LOGOK " + fs.Length); } else if (fs.Length < posn) posn = 0; // solo lo nuevo; si el juego rehace el archivo, desde el principio
                             if (fs.Length > posn) {
                                 fs.Seek(posn, SeekOrigin.Begin);
                                 byte[] b = new byte[Math.Min(fs.Length - posn, 4 << 20)];
@@ -747,7 +764,7 @@ public static class ProteoCopiloto {
                                 foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) ShipLine(l);
                             }
                         }
-                    } else posn = 0;
+                    } else { if (posn != 0) Out("LOGMISSING " + p); posn = 0; }
                 } catch { }
                 Thread.Sleep(1000);
             }

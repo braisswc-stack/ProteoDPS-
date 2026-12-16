@@ -259,6 +259,7 @@ function helperLine(l) {
     else if (a === 'FAIL') { voskOk = false; diag('No se pudo preparar el reconocimiento mejorado: ' + l.slice(10) + '. Sigo con el de Windows (menos preciso).'); }
   }
   else if (t === 'VTXT') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; dbg('oído: «' + d64(b) + '»' + (a === '1' ? ' (al momento)' : '') + (l.split(' ')[3] ? ' · gramática: «' + d64(l.split(' ')[3]) + '»' : '')); }
+  else if (t === 'LOGMISSING') diag('No encuentro el Game.log del juego (' + l.slice(11) + '). Si Star Citizen está en otra carpeta, pulsa «Elegir carpeta del juego» en «Tus controles»: sin él no sé cuándo subes a una nave.');
   else if (t === 'SHIP') { const sh = shipName(a); logE({f: 'Subes a ' + sh, conf: 1, st: 'nave'}); if (jsSound && ST.saludo && !paused) playShip(a); }
   else if (t === 'DEVICES') {
     try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
