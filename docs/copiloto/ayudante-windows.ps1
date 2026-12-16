@@ -545,7 +545,7 @@ public static class ProteoCopiloto {
             vEarly[i] = ok;
         }
     }
-    // La charla no pulsa nada: no necesita el listón de seguridad de las órdenes
+    // La charla no pulsa nada: no necesita el liston de seguridad de las ordenes
     static float Thr(int i) {
         if (i < tType.Length && (tType[i] == "chat")) return 0.5f;
         return Math.Max(0.6f, Math.Max(minConf, i < tMin.Length ? tMin[i] : 0));
