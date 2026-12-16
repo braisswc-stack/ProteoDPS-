@@ -232,7 +232,6 @@
    "id": "modo",
    "c": "Vuelo",
    "f": [
-    "modo cuántico",
     "modo navegación",
     "modo combate",
     "cambia de modo"
@@ -242,6 +241,87 @@
    "ms": 900,
    "r": "Modo cambiado.",
    "min": 0.7
+  },
+  {
+   "id": "modo_salvamento",
+   "c": "Vuelo",
+   "f": [
+    "modo salvamento",
+    "modo de salvamento",
+    "modo chatarra"
+   ],
+   "a": "v_set_salvage_mode",
+   "r": "Modo salvamento."
+  },
+  {
+   "id": "modo_mineria",
+   "c": "Vuelo",
+   "f": [
+    "modo minería",
+    "modo de minería",
+    "modo minar"
+   ],
+   "a": "v_set_mining_mode",
+   "r": "Modo minería."
+  },
+  {
+   "id": "modo_escaneo",
+   "c": "Vuelo",
+   "f": [
+    "modo escaneo",
+    "modo de escaneo",
+    "modo escáner"
+   ],
+   "a": "v_set_scan_mode",
+   "r": "Modo escaneo."
+  },
+  {
+   "id": "modo_cuantico",
+   "c": "Vuelo",
+   "f": [
+    "modo cuántico",
+    "modo salto cuántico",
+    "prepara el salto"
+   ],
+   "a": "v_set_quantum_mode",
+   "r": "Modo cuántico."
+  },
+  {
+   "id": "modo_vuelo",
+   "c": "Vuelo",
+   "f": [
+    "modo vuelo",
+    "modo de vuelo",
+    "modo pilotaje"
+   ],
+   "a": "v_set_flight_mode",
+   "r": "Modo vuelo."
+  },
+  {
+   "id": "modo_misiles",
+   "c": "Vuelo",
+   "f": [
+    "modo misiles",
+    "modo de misiles",
+    "modo misil"
+   ],
+   "a": "v_set_missile_mode",
+   "r": "Modo misiles."
+  },
+  {
+   "id": "modo_armas",
+   "c": "Vuelo",
+   "f": [
+    "modo armas",
+    "modo de armas",
+    "gestión de armas",
+    "modo gestión de armas",
+    "modo cañones",
+    "modo disparo",
+    "armas listas"
+   ],
+   "a": "v_set_guns_mode",
+   "r": "Modo armas."
   },
   {
    "id": "cuantico",
@@ -324,7 +404,6 @@
    "id": "escaneo",
    "c": "Sensores",
    "f": [
-    "modo escaneo",
     "escáner"
    ],
    "a": "v_toggle_scan_mode",
@@ -346,8 +425,6 @@
    "id": "mineria",
    "c": "Sensores",
    "f": [
-    "modo minería",
-    "modo salvamento",
     "modo repostaje"
    ],
    "a": "v_toggle_mining_mode",
@@ -811,11 +888,30 @@
     "quita energía a las armas",
     "quita puntos de energía a las armas",
     "baja la energía de las armas",
-    "menos energía a las armas"
+    "menos energía a las armas",
+    "quita puntos a las armas",
+    "quita un punto a las armas",
+    "menos puntos a las armas"
    ],
    "a": "v_engineering_assignment_weapons_decrease",
    "n": "rep",
    "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "e_armas_fijar",
+   "c": "Pantallas",
+   "f": [
+    "pon las armas a",
+    "armas a",
+    "deja las armas en",
+    "ajusta las armas a",
+    "energía de las armas a",
+    "armas al nivel",
+    "armas a puntos"
+   ],
+   "a": "v_engineering_assignment_weapons_increase",
+   "set": "v_engineering_assignment_weapons_min",
+   "r": "Energía ajustada."
   },
   {
    "id": "e_motores_menos",
@@ -824,11 +920,30 @@
     "quita energía a los motores",
     "quita puntos de energía a los motores",
     "baja la energía de los motores",
-    "menos energía a los motores"
+    "menos energía a los motores",
+    "quita puntos a los motores",
+    "quita un punto a los motores",
+    "menos puntos a los motores"
    ],
    "a": "v_engineering_assignment_engine_decrease",
    "n": "rep",
    "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "e_motores_fijar",
+   "c": "Pantallas",
+   "f": [
+    "pon los motores a",
+    "motores a",
+    "deja los motores en",
+    "ajusta los motores a",
+    "energía de los motores a",
+    "motores al nivel",
+    "motores a puntos"
+   ],
+   "a": "v_engineering_assignment_engine_increase",
+   "set": "v_engineering_assignment_engine_min",
+   "r": "Energía ajustada."
   },
   {
    "id": "e_escudos_menos",
@@ -837,11 +952,30 @@
     "quita energía a los escudos",
     "quita puntos de energía a los escudos",
     "baja la energía de los escudos",
-    "menos energía a los escudos"
+    "menos energía a los escudos",
+    "quita puntos a los escudos",
+    "quita un punto a los escudos",
+    "menos puntos a los escudos"
    ],
    "a": "v_engineering_assignment_shields_decrease",
    "n": "rep",
    "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "e_escudos_fijar",
+   "c": "Pantallas",
+   "f": [
+    "pon los escudos a",
+    "escudos a",
+    "deja los escudos en",
+    "ajusta los escudos a",
+    "energía de los escudos a",
+    "escudos al nivel",
+    "escudos a puntos"
+   ],
+   "a": "v_engineering_assignment_shields_increase",
+   "set": "v_engineering_assignment_shields_min",
+   "r": "Energía ajustada."
   },
   {
    "id": "enfriadores_mas",
@@ -866,11 +1000,28 @@
     "quita energía a los enfriadores",
     "menos enfriadores",
     "baja los enfriadores",
-    "baja la refrigeración"
+    "baja la refrigeración",
+    "quita puntos a los enfriadores",
+    "quita un punto a los enfriadores",
+    "menos puntos a los enfriadores"
    ],
    "a": "v_cooler_throttle_down",
    "n": "rep",
    "r": "Enfriadores."
+  },
+  {
+   "id": "enfriadores_fijar",
+   "c": "Energía",
+   "f": [
+    "pon los enfriadores a",
+    "enfriadores a",
+    "deja los enfriadores en",
+    "ajusta los enfriadores a"
+   ],
+   "a": "v_cooler_throttle_up",
+   "set": "v_cooler_throttle_down",
+   "setRep": 10,
+   "r": "Energía ajustada."
   },
   {
    "id": "pantalla_n",
@@ -891,7 +1042,9 @@
     "pantalla de comunicaciones",
     "pon comunicaciones en la pantalla",
     "administración de comunicaciones",
-    "comunicaciones"
+    "comunicaciones",
+    "pantalla comunicaciones",
+    "modo comunicaciones"
    ],
    "a": "v_mfd_select_view_comms_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -905,7 +1058,11 @@
     "pantalla de energía",
     "administración de energía",
     "gestión de energía",
-    "pon la energía en la pantalla"
+    "pon la energía en la pantalla",
+    "pantalla energía",
+    "energía en la pantalla",
+    "pantalla de potencia",
+    "modo energía"
    ],
    "a": "v_mfd_select_view_resource_network_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -917,7 +1074,9 @@
    "f": [
     "diagnóstico",
     "pantalla de diagnóstico",
-    "pon el diagnóstico en la pantalla"
+    "pon el diagnóstico en la pantalla",
+    "pantalla diagnóstico",
+    "modo diagnóstico"
    ],
    "a": "v_mfd_select_view_diagnostics_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -929,7 +1088,10 @@
    "f": [
     "pantalla de escáner",
     "pon el escáner en la pantalla",
-    "pantalla de escaneo"
+    "pantalla de escaneo",
+    "pantalla escáner",
+    "pantalla escaneo",
+    "escaneo en la pantalla"
    ],
    "a": "v_mfd_select_view_scanning_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -942,7 +1104,11 @@
     "estado de la nave",
     "pantalla de estado",
     "pon el estado en la pantalla",
-    "daños de la nave"
+    "daños de la nave",
+    "pantalla estado de la nave",
+    "pantalla estado",
+    "estado",
+    "modo estado"
    ],
    "a": "v_mfd_select_view_self_status_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -954,7 +1120,9 @@
    "f": [
     "estado del objetivo",
     "pantalla del objetivo",
-    "pon el objetivo en la pantalla"
+    "pon el objetivo en la pantalla",
+    "pantalla objetivo",
+    "objetivo en la pantalla"
    ],
    "a": "v_mfd_select_view_target_status_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -966,7 +1134,13 @@
    "f": [
     "configuración de la nave",
     "pantalla de configuración",
-    "pon la configuración en la pantalla"
+    "pon la configuración en la pantalla",
+    "componentes",
+    "pantalla componentes",
+    "pantalla de componentes",
+    "modo componentes",
+    "gestión de componentes",
+    "configuración"
    ],
    "a": "v_mfd_select_view_configuration_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
@@ -978,7 +1152,9 @@
    "f": [
     "control de vuelo",
     "pantalla de vuelo",
-    "pon el control de vuelo en la pantalla"
+    "pon el control de vuelo en la pantalla",
+    "pantalla vuelo",
+    "modo control de vuelo"
    ],
    "a": "v_mfd_select_view_ifcs_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",

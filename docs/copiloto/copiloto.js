@@ -10,7 +10,7 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}, holo:1, holoPos:'tr', holoTam:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
@@ -136,6 +136,46 @@ async function findGame() {
   }
   return null;
 }
+/* Teclas que faltan: muchas órdenes (pantallas, modos) no tienen tecla de serie. Se asignan combinaciones libres
+   (Alt der./Ctrl der. + teclado numérico o F1–F12) en tu actionmaps.xml, con el juego cerrado y con copia de seguridad. */
+const POOL = ['ralt', 'rctrl'].flatMap(m => [...'0123456789'].map(i => 'np_' + i).concat(['np_add', 'np_subtract', 'np_multiply', 'np_divide', 'np_period']).map(k => m + '+' + k))
+  .concat(['ralt', 'rctrl'].flatMap(m => Array.from({length: 12}, (_, i) => m + '+f' + (i + 1))));
+const normK = k => String(k || '').toLowerCase().split('+').map(x => x.trim()).filter(Boolean).sort().join('+');
+function neededActions() {
+  const out = new Set();
+  allCmds().forEach(c => { if (c.off || c.key) return; if (c.a) out.add(c.a); if (c.set) out.add(c.set); if (c.sel) for (let i = 1; i <= 10; i++) out.add(c.sel.replace('{n}', i)); });
+  return [...out].filter(a => DEF.a[a] && !keyOf({a}).k);
+}
+const AM_VACIO = '<ActionMaps version="1" optionsVersion="2" rebindVersion="2" profileName="default">\n <ActionProfiles version="1" optionsVersion="2" rebindVersion="2" profileName="default">\n  <options type="keyboard" instance="1" Product="Keyboard  {6F1D2B61-D5A0-11CF-BFC7-444553540000}"/>\n  <modifiers/>\n </ActionProfiles>\n</ActionMaps>\n';
+async function asignarTeclas() {
+  if (!NL() || NL_OS_() !== 'Windows') return;
+  try { const r = await Neutralino.os.execCommand('tasklist /FI "IMAGENAME eq StarCitizen.exe" /NH'); if (/StarCitizen\.exe/i.test(r.stdOut || '')) { setStatus('Cierra Star Citizen primero: el juego reescribe sus controles al salir y borraría las teclas nuevas.', 'warn'); return; } } catch (e) {}
+  let am = ST.amPath; if (!am) { const g = await findGame(); if (!g) { setStatus('No encuentro la carpeta de Star Citizen. Pulsa «Elegir carpeta del juego».', 'bad'); return; } am = g.am; }
+  const miss = neededActions(); if (!miss.length) { setStatus('No falta ninguna tecla.', 'ok'); return; }
+  const used = new Set([...Object.values(DEF.a).map(v => normK(v.k)), ...Object.values(USER).map(normK)]);
+  const free = POOL.filter(k => !used.has(normK(k)));
+  const old = await exists(am) ? await Neutralino.filesystem.readFile(am) : '';
+  const doc = new DOMParser().parseFromString(old || AM_VACIO, 'text/xml');
+  const prof = doc.querySelector('ActionProfiles[profileName="default"]') || doc.querySelector('ActionProfiles');
+  if (doc.querySelector('parsererror') || !prof) { setStatus('Tu actionmaps.xml no se puede leer; no lo toco.', 'bad'); return; }
+  const kids = (el, tag, name) => [...el.children].find(x => x.tagName === tag && x.getAttribute('name') === name);
+  const hechas = [];
+  for (const a of miss) {
+    const k = free.shift(); if (!k) break;
+    const g = DEF.a[a].g;
+    let map = kids(prof, 'actionmap', g); if (!map) { map = doc.createElement('actionmap'); map.setAttribute('name', g); prof.appendChild(map); }
+    let act = kids(map, 'action', a); if (!act) { act = doc.createElement('action'); act.setAttribute('name', a); map.appendChild(act); }
+    let rb = [...act.children].find(x => x.tagName === 'rebind' && /^kb\d_/.test(x.getAttribute('input') || '')); if (!rb) { rb = doc.createElement('rebind'); act.appendChild(rb); }
+    rb.setAttribute('input', 'kb1_' + k); hechas.push([a, k]);
+  }
+  if (old) await Neutralino.filesystem.writeFile(am + '.proteodps-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.bak', old);
+  else { const dir = am.replace(/[\\/][^\\/]+$/, ''); try { await Neutralino.filesystem.createDirectory(dir); } catch (e) {} }
+  await Neutralino.filesystem.writeFile(am, new XMLSerializer().serializeToString(doc));
+  dbg('Teclas asignadas: ' + hechas.map(([a, k]) => a + '=' + k).join(', '));
+  amMtime = 0; await readGame(true);
+  setStatus('Asignadas ' + hechas.length + ' teclas (Alt der. o Ctrl der. + teclado numérico / F1–F12). Copia de seguridad guardada junto a actionmaps.xml. Ya puedes abrir el juego.', 'ok');
+  render();
+}
 async function readGame(silent) {
   if (!NL()) return;
   let am = ST.amPath, dir = '';
@@ -204,15 +244,15 @@ function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b, c] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); holoCfg(); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
-  else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info'}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
+  else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info', m}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
   else if (t === 'CURSOR') { if (calWait) calWait([+a, +b]); }
   else if (t === 'CLICK') { const k = RPTS[+a - 1]; if (k && recPts) { recPts[k[0]] = [+b, +c]; setStatus('Clic ' + a + ' de 3 guardado: ' + k[1] + '.' + (+a < 3 ? ' Ahora ' + RPTS[+a][1] + '.' : ''), 'ok'); } }
   else if (t === 'CLICKSDONE') { ST.ruta = Object.assign({}, ST.ruta, recPts); recPts = null; save(); say('rutaok'); setStatus('Ruta aprendida. Ya puedes decir «créame una ruta hasta Pyro».', 'ok'); render(); if (listening) startListen(); }
   else if (t === 'CLICKSFAIL') { recPts = null; setStatus('No vi los 3 clics dentro de Star Citizen. Vuelve a pulsar «Enseñar la ruta».', 'bad'); render(); }
-  else if (t === 'ROUTE' || t === 'NODEST') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'ROUTE') { dbg('Ruta a ' + d64(a)); logE({f: 'Ruta a ' + d64(a), conf: 1, st: 'ok'}); } else diag('No he reconocido el destino en «' + d64(a) + '». Di por ejemplo «créame una ruta hasta Levski».'); }
+  else if (t === 'ROUTE' || t === 'NODEST') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'ROUTE') { dbg('Ruta a ' + d64(a)); logE({f: 'Ruta a ' + d64(a), conf: 1, st: 'ok', id: 'ruta'}); } else diag('No he reconocido el destino en «' + d64(a) + '». Di por ejemplo «créame una ruta hasta Levski».'); }
   else if (t === 'VOSK') {
     if (a === 'OK') { voskOk = true; dbg('Reconocimiento mejorado (Vosk) listo'); startListen(); }
     else if (a === 'DL') setStatus('Descargando el reconocimiento de voz mejorado (unos 55 MB, solo la primera vez)… Mientras tanto escucha el de Windows.', 'note');
@@ -280,7 +320,22 @@ function rejected(conf, n) {
   ST.log.unshift({t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: 'rechazada'});
   ST.log = ST.log.slice(0, 60); save(); renderLog();
 }
-function logE(e) { ST.log.unshift(Object.assign({t: Date.now()}, e, {conf: +(+e.conf).toFixed(2)})); ST.log = ST.log.slice(0, 60); save(); renderLog(); }
+function logE(e) { ST.log.unshift(Object.assign({t: Date.now()}, e, {conf: +(+e.conf).toFixed(2)})); ST.log = ST.log.slice(0, 60); save(); renderLog(); holoFor(e); }
+/* Holograma encima del juego: lo dibuja el ayudante en una ventana transparente que no roba el foco */
+const b64u = t => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+function holo(lines, secs = 6) { if (!ST.holo || !helper || NL_OS_() !== 'Windows') return; send('HOLO ' + secs + ' ' + b64u(lines.filter(Boolean).map(x => String(x).replace(/\n/g, ' ').slice(0, 70)).join('\n'))); }
+function holoCfg() { if (helper && NL_OS_() === 'Windows') send('HOLOCFG ' + (ST.holoPos || 'tr') + ' ' + (+ST.holoTam || 1)); }
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : '';
+function holoFor(e) {
+  const c = e.id && cmdById(e.id);
+  if (e.st === 'ok') holo([cap(c ? c.f[0] : e.f), '«' + e.f + '»', c && c.r]);
+  else if (e.st === 'charla') holo(['«' + e.f + '»', e.r], 5);
+  else if (e.st === 'nave') holo([e.f.replace(/^Subes a /, 'Bienvenido a la '), GAMEVER], 6);
+  else if (e.st === 'rechazada') holo(['No te he entendido', '«' + e.f + '»'], 4);
+  else if (e.st === 'sintecla') holo(['Sin tecla en el juego', '«' + e.f + '»', 'Copiloto › Asignar teclas que faltan'], 6);
+  else if (e.st === 'fuera') holo(['El juego no estaba delante', '«' + e.f + '»'], 4);
+  else if (e.st === 'info' && e.m) { const sig = e.m.voz.filter(x => x !== 4000).length ? e.m.voz.filter(x => x !== 4000) : e.m.voz; holo([e.m.n + ' · ' + sig.join(' / ') + ' por roca', ...sig.slice(0, 2).map(v => '2 → ' + 2 * v + '   3 → ' + 3 * v + '   4 → ' + 4 * v + '   5 → ' + 5 * v)], 10); }
+}
 /* Tabla para el ayudante: con ella decide y actúa solo, aunque esta ventana esté en segundo plano */
 let VOZDIR = '';
 const sndPath = text => { const f = text && (VOZ[text] || ''); return f && VOZDIR ? VOZDIR + SEP() + f : ''; };
@@ -320,6 +375,7 @@ function stepsOf(c, depth = 0) {
   if (!c || depth > 4) return '';
   if (c.dest) return routeSteps();
   if (c.info) return 'w:1';
+  if (c.set) return '';
   if (c.s) return c.s.map(id => stepsOf(cmdById(id), depth + 1)).filter(Boolean).join(' w:600 ');
   const {k} = keyOf(c); return k && validKey(k) ? steps(k, howOf(c), c.ms) : '';
 }
@@ -327,6 +383,11 @@ function stepsOf(c, depth = 0) {
 function numOf(c) {
   if (!c) return '';
   if (c.n === 'rep') return 'rep';
+  if (c.set) { // "pon las armas a 4": baja del todo y sube N
+    const dn = keyOf({a: c.set}).k, up = keyOf(c).k; if (!dn || !up || !validKey(dn) || !validKey(up)) return '';
+    const base = c.setRep ? Array(c.setRep).fill(steps(dn, 'tap')).join(' w:90 ') : steps(dn, howOf({a: c.set}));
+    return 'sel:' + Array.from({length: 10}, (_, i) => base + ' w:300 ' + Array(i + 1).fill(steps(up, 'tap')).join(' w:120 ')).join('|');
+  }
   if (c.dest) return 'dest';
   if (c.info) return c.info;
   if (c.sel) return 'sel:' + Array.from({length: 10}, (_, i) => { const a = c.sel.replace('{n}', i + 1); const k = keyOf({a}).k; return k && validKey(k) ? steps(k, 'tap') : ''; }).join('|');
@@ -414,7 +475,7 @@ function heardHelper(p, conf, res, num) {
   if (res === 'noundo' || p.meta) return;
   const need = Math.max(ST.conf, (c && c.min) || 0);
   const st = ST_RES[res] || (need > ST.conf && conf < need ? 'peligrosa' : 'baja');
-  logE({f: p.f + (num ? ' (' + num + ')' : ''), id: p.id, conf, st});
+  logE({f: p.f + (num ? ' (' + num + ')' : ''), id: p.id, conf, st, r: p.chat ? CAT.respuestas[p.chat] : ''});
   if (c && c.dest && !routeSteps()) { diag('Para crear rutas, primero enséñame tu mapa: en «Rutas en el mapa estelar» pulsa «Enseñar la ruta» y haz una ruta a mano en el juego.'); if (jsSound) play(CAT.respuestas.noruta); return; }
   if (jsSound && (res === 'run' || res === 'chat')) play(p.chat ? CAT.respuestas[p.chat] : c && c.r);
   if (res === 'run') lastRun = {id: p.id, how: c && howOf(c), t: Date.now()};
@@ -510,6 +571,10 @@ function render() {
       <input type="range" id="copConf" min="0.3" max="0.9" step="0.05" value="${ST.conf}" style="width:100%"></label>
     ${app ? `<label style="margin-bottom:8px">Reconocimiento de voz <select id="copMotor"><option value="vosk" ${ST.motor !== 'windows' ? 'selected' : ''}>Mejorado, sin conexión (Vosk) ${voskOk ? '· activo' : ''}</option><option value="windows" ${ST.motor === 'windows' ? 'selected' : ''}>El de Windows (menos preciso)</option></select></label>` : ''}
     <label class="ck"><input type="checkbox" id="copSaludo" ${ST.saludo ? 'checked' : ''}> Saludarme al subir a una nave («Bienvenido a la Constellation»)</label>
+    ${app ? `<label class="ck"><input type="checkbox" id="copHolo" ${ST.holo ? 'checked' : ''}> Holograma encima del juego (pon el juego en «ventana sin bordes»)</label>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label>Dónde <select id="copHoloPos">${[['tr', 'Arriba a la derecha'], ['tl', 'Arriba a la izquierda'], ['tc', 'Arriba en el centro'], ['br', 'Abajo a la derecha'], ['bl', 'Abajo a la izquierda']].map(([v, l]) => `<option value="${v}" ${ST.holoPos === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <label>Tamaño <select id="copHoloTam">${[[0.8, 'Pequeño'], [1, 'Normal'], [1.3, 'Grande'], [1.6, 'Muy grande']].map(([v, l]) => `<option value="${v}" ${+ST.holoTam === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <button class="btn" id="copHoloT">Probar holograma</button></div>` : ''}
     <label class="ck"><input type="checkbox" id="copFiltro" ${ST.filtro ? 'checked' : ''}> Filtro de charla: ignora lo que no suene a orden</label>
     <label class="ck"><input type="checkbox" id="copWake" ${ST.wake ? 'checked' : ''}> Solo obedecer si empiezo por «copiloto» («copiloto, tren de aterrizaje»)</label>
     <p class="note">Más alto: se equivoca menos pero a veces no te hace caso. Di «eso no» para deshacer la última orden y «deja de escuchar» o «copiloto escucha» para pausar.</p>
@@ -520,6 +585,8 @@ function render() {
       <label class="note" style="display:flex;gap:6px;align-items:center">Versión <select id="copCanal" style="width:auto">${['LIVE', 'PTU', 'EPTU', 'TECH-PREVIEW', 'HOTFIX'].map(c => `<option ${c === ST.canal ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
       : '<label class="btn" style="display:inline-flex;align-items:center">Cargar actionmaps.xml<input type="file" id="copFile" accept=".xml" hidden></label>'}
       <button class="btn" id="copAll">${verTodo ? 'Ocultar' : 'Ver'} todas las teclas</button></div>
+    ${app && os === 'Windows' && neededActions().length ? `<div class="row" style="margin-top:10px;align-items:center;gap:10px"><button class="btn pri" id="copAsig">Asignar teclas que faltan (${neededActions().length})</button>
+      <span class="note">Pantallas, modos y otras órdenes no tienen tecla de serie en Star Citizen y sin tecla el copiloto no puede hacerlas. Con el juego cerrado, les pongo combinaciones libres en tu actionmaps.xml (guardo copia).</span></div>` : ''}
     ${verTodo ? `<div class="tbl" style="margin-top:10px">${Object.entries(DEF.a).filter(([n, v]) => v.k || n in USER).map(([n, v]) => {
       const k = n in USER ? USER[n] : v.k; return `<div><span>${esc(v.l)}<small class="src">${esc(n)}</small></span><span>${esc(bonito(k))}${n in USER ? '<span class="src ok">tuya</span>' : ''}</span></div>`; }).join('')}</div>` : ''}
   </div>
@@ -666,6 +733,8 @@ function bindUI() {
     else if (t.id === 'copVA') exportVA(t);
     else if (t.dataset.cal) calibrar(t.dataset.cal, t);
     else if (t.id === 'copRutaRec') ensenarRuta();
+    else if (t.id === 'copAsig') { t.disabled = true; await asignarTeclas(); t.disabled = false; }
+    else if (t.id === 'copHoloT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoCfg(); holo(['Copiloto en línea', 'Así verás las órdenes encima del juego', 'Juego en «ventana sin bordes»'], 6); } }
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
@@ -693,6 +762,8 @@ function bindUI() {
     if (e.target.id === 'copFiltro' || e.target.id === 'copWake') { ST[e.target.id === 'copFiltro' ? 'filtro' : 'wake'] = e.target.checked ? 1 : 0; save(); if (helper) startListen(); render(); return; }
     if (e.target.id === 'copMotor') { ST.motor = e.target.value; save(); if (helper) { send('VOSK ' + (ST.motor === 'windows' ? 'off' : VOSK_URL)); if (ST.motor === 'windows') voskOk = false; startListen(); } render(); return; }
     if (e.target.id === 'copRutaEsp') { ST.ruta = Object.assign({}, ST.ruta, {espera: Math.max(500, Math.min(8000, +e.target.value || 2000))}); save(); if (listening) startListen(); return; }
+    if (e.target.id === 'copHolo') { ST.holo = e.target.checked ? 1 : 0; save(); if (!ST.holo) send('HOLOOFF'); return; }
+    if (e.target.id === 'copHoloPos' || e.target.id === 'copHoloTam') { ST[e.target.id === 'copHoloPos' ? 'holoPos' : 'holoTam'] = e.target.id === 'copHoloPos' ? e.target.value : +e.target.value; save(); holoCfg(); holo(['Holograma aquí', 'Así lo verás encima del juego'], 4); return; }
     if (e.target.id === 'copSaludo') { ST.saludo = e.target.checked ? 1 : 0; save(); sendShips(); render(); return; }
     if (e.target.id === 'copMic') { ST.mic = e.target.value; save(); maxLvl = 0; if (helper) { listening = false; startListen(); setStatus('Cambiando de micrófono…', 'note'); } return; }
     if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }

@@ -54,7 +54,10 @@ En la app de PC hay una pestaña **Copiloto**: órdenes de voz en español para 
 - **Números en las órdenes:** «añade N puntos de energía a…» repite la pulsación N veces; «pon comunicaciones en la pantalla N» elige antes esa pantalla (MFD).
 - **Charla:** responde a saludos, «cómo estás», «quién eres», «cuéntame un chiste»… sin confundirlo con órdenes.
 - **Minería:** base de datos de señales de las rocas sacada de los datos del juego (`docs/copiloto/mineria.json`): pregunta «¿qué señal da el stileron?» y responde «Firma 3185 por roca». En la pestaña del copiloto se puede buscar cada mineral con sus rocas, porcentajes y dónde sale.
-- **Rutas:** «créame una ruta hasta Levski» abre el mapa estelar, busca el destino y fija la ruta (hay que calibrar una vez tres posiciones de la pantalla).
+- **Rutas:** «créame una ruta hasta Levski» abre el mapa estelar, busca el destino y fija la ruta. Se enseña una vez con «Enseñar la ruta»: haces una ruta a mano y graba tus 3 clics.
+- **Pantallas y modos:** «pantalla 2 estado de la nave», «pantalla 1 energía», «modo armas», «modo componentes», «modo misiles»… Como Star Citizen no trae tecla de serie para estas acciones, el botón «Asignar teclas que faltan» les pone combinaciones libres (Alt der./Ctrl der. + teclado numérico o F1–F12) en tu actionmaps.xml, con el juego cerrado y guardando copia.
+- **Energía por puntos:** «añade dos puntos a las armas» suma; «pon las armas a cuatro» o «escudos a tres puntos» deja ese módulo en ese nivel exacto.
+- **Holograma:** un panel cian encima del juego con lo que ha entendido y hecho, las señales de minería y las bienvenidas. Es una ventana transparente que no recibe clics ni foco y no toca el juego; necesita el juego en «ventana sin bordes».
 - **Bienvenida a bordo:** el ayudante lee el registro de texto del juego (`LIVE\Game.log`) y, al tomar el control de una nave, dice «Bienvenido a la …» (205 naves, `docs/copiloto/voz/naves/`).
 - **Aprende:** «Corregir» en lo último que ha oído añade la frase que dijiste a la orden correcta; cada orden se puede editar (frases, acción del juego, tecla, mantener o doble pulsación) y se pueden crear órdenes nuevas para cualquier acción del juego. Di «eso no» para deshacer la última orden.
 - La voz se genera con `copiloto/voz/generar_voz.py` (Piper es_ES + efectos). Los audios están en `docs/copiloto/voz/`.

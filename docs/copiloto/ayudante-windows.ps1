@@ -404,6 +404,7 @@ public static class ProteoCopiloto {
         Syn("medico", "medico medica medicas medicos curar curacion sanitaria curador curadora paramed medgun america americana");
         Syn("mobiglas", "mobiglas mobi movi movie mobil movil moviles mobiles movibles movible glass glas gafas reloj pulsera");
         Syn("mapa", "mapa mapas starmap");
+        Syn("dejar", "deja dejar dejame ajusta ajustar ajustame establece establecer");
         Syn("estelar", "estelar estelares estrellas");
         Syn("inventario", "inventario mochila alimentario inventarios");
         Syn("luz", "luz luces");
@@ -423,7 +424,7 @@ public static class ProteoCopiloto {
         string[] a = { "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez" };
         string[] o = { "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "septima", "octava", "novena", "decima" };
         for (int i = 0; i < 10; i++) { NUM[a[i]] = i + 1; NUM[o[i]] = i + 1; NUM[(i + 1).ToString()] = i + 1; }
-        NUM["primero"] = 1; NUM["segundo"] = 2; NUM["tercero"] = 3; NUM["cuarto"] = 4; NUM["quinto"] = 5;
+        NUM["un"] = 1; NUM["primero"] = 1; NUM["segundo"] = 2; NUM["tercero"] = 3; NUM["cuarto"] = 4; NUM["quinto"] = 5;
         InitCanon();
     }
     public static string Norm(string s) {
@@ -833,9 +834,135 @@ public static class ProteoCopiloto {
         eng = null;
     }
 }
+// Holograma: ventana transparente encima del juego. No recibe clics ni foco (las teclas siguen yendo al juego)
+// y no toca el juego: solo es otra ventana. Necesita el juego en "ventana sin bordes".
+public class HoloForm : System.Windows.Forms.Form {
+    protected override System.Windows.Forms.CreateParams CreateParams {
+        get { System.Windows.Forms.CreateParams cp = base.CreateParams; cp.ExStyle |= 0x80000 | 0x20 | 0x8 | 0x80 | 0x08000000; return cp; }
+    }
+    protected override bool ShowWithoutActivation { get { return true; } }
+}
+public static class Holo {
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref PT pos, ref SZ size, IntPtr src, ref PT srcPos, int key, ref BLEND b, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    static HoloForm form; static Thread th; static readonly object lk = new object();
+    static string[] lines = new string[0]; static DateTime until = DateTime.MinValue, shown = DateTime.MinValue;
+    static string corner = "tr"; static float scale = 1f; static bool visible = false; static Random rnd = new Random();
+    public static void Start() {
+        if (th != null) return;
+        th = new Thread(Run); th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
+    }
+    static void Run() {
+        try {
+            try { SetProcessDPIAware(); } catch { }
+            form = new HoloForm();
+            form.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; form.ShowInTaskbar = false;
+            form.StartPosition = System.Windows.Forms.FormStartPosition.Manual; form.TopMost = true;
+            form.Location = new System.Drawing.Point(-2000, -2000); form.Size = new System.Drawing.Size(1, 1);
+            System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 50; t.Tick += delegate { Tick(); }; t.Start();
+            System.Windows.Forms.Application.Run(form);
+        } catch (Exception e) { ProteoCopiloto.Say("ERR holo " + e.Message); }
+    }
+    public static void Config(string c, string sc) {
+        lock (lk) { corner = c; float v; if (float.TryParse(sc, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) scale = Math.Max(0.6f, Math.Min(2f, v)); }
+    }
+    public static void Show(int secs, string b64) {
+        Start();
+        string t = ""; try { t = Encoding.UTF8.GetString(Convert.FromBase64String(b64)); } catch { }
+        lock (lk) { lines = t.Split('\n'); until = DateTime.Now.AddSeconds(Math.Max(1, secs)); shown = DateTime.Now; }
+    }
+    public static void Hide() { lock (lk) { until = DateTime.MinValue; } }
+    static void Tick() {
+        string[] ls; DateTime u, sh; string cor; float k;
+        lock (lk) { ls = lines; u = until; sh = shown; cor = corner; k = scale; }
+        double left = (u - DateTime.Now).TotalMilliseconds;
+        if (left <= -600) { if (visible) { Draw(null, 0, cor, k, 0); visible = false; } return; }
+        double inMs = (DateTime.Now - sh).TotalMilliseconds;
+        float a = (float)Math.Min(1.0, Math.Min(inMs / 180.0, left >= 0 ? 1.0 : 1.0 + left / 600.0));
+        a *= 0.92f + (float)rnd.NextDouble() * 0.08f; // parpadeo de holograma
+        Draw(ls, a, cor, k, inMs); visible = true;
+    }
+    static void Draw(string[] ls, float alpha, string cor, float k, double t) {
+        using (System.Drawing.Bitmap bmp = Render(ls, k, t)) Push(bmp, alpha, cor, k);
+    }
+    public static System.Drawing.Bitmap Render(string[] ls, float k, double t) {
+        int W = (int)(330 * k), pad = (int)(16 * k);
+        System.Drawing.Font fT = new System.Drawing.Font("Segoe UI", 9.5f * k, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+        System.Drawing.Font fB = new System.Drawing.Font("Segoe UI Semibold", 19f * k, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel);
+        System.Drawing.Font fN = new System.Drawing.Font("Segoe UI", 15f * k, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Pixel);
+        if (ls != null) using (System.Drawing.Bitmap tmp = new System.Drawing.Bitmap(1, 1)) using (System.Drawing.Graphics mg = System.Drawing.Graphics.FromImage(tmp))
+            for (int i = 0; i < ls.Length; i++) W = Math.Max(W, (int)mg.MeasureString(ls[i], i == 0 ? fB : fN).Width + pad * 2 + 8);
+        W = Math.Min(W, (int)(760 * k));
+        int n = ls == null ? 0 : ls.Length, H = pad * 2 + (int)(18 * k) + (n > 0 ? (int)(28 * k) : 0) + Math.Max(0, n - 1) * (int)(22 * k) + (int)(6 * k);
+        System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp)) {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(System.Drawing.Color.Transparent);
+            if (ls != null) {
+                System.Drawing.Color cy = System.Drawing.Color.FromArgb(0, 225, 255);
+                using (System.Drawing.SolidBrush bg = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(95, 0, 28, 44))) g.FillRectangle(bg, 0, 0, W, H);
+                for (int y = 0; y < H; y += 3) using (System.Drawing.Pen sl = new System.Drawing.Pen(System.Drawing.Color.FromArgb(18, cy))) g.DrawLine(sl, 0, y, W, y);
+                int sweep = (int)((t / 6.0) % (H + 40)) - 20; // linea de barrido
+                using (System.Drawing.Pen sp = new System.Drawing.Pen(System.Drawing.Color.FromArgb(40, cy), 2f * k)) g.DrawLine(sp, 0, sweep, W, sweep);
+                int c = (int)(18 * k);
+                using (System.Drawing.Pen br = new System.Drawing.Pen(System.Drawing.Color.FromArgb(220, cy), 2f * k)) {
+                    g.DrawLines(br, new System.Drawing.Point[] { new System.Drawing.Point(1, c), new System.Drawing.Point(1, 1), new System.Drawing.Point(c, 1) });
+                    g.DrawLines(br, new System.Drawing.Point[] { new System.Drawing.Point(W - c, 1), new System.Drawing.Point(W - 2, 1), new System.Drawing.Point(W - 2, c) });
+                    g.DrawLines(br, new System.Drawing.Point[] { new System.Drawing.Point(1, H - c), new System.Drawing.Point(1, H - 2), new System.Drawing.Point(c, H - 2) });
+                    g.DrawLines(br, new System.Drawing.Point[] { new System.Drawing.Point(W - c, H - 2), new System.Drawing.Point(W - 2, H - 2), new System.Drawing.Point(W - 2, H - c) });
+                }
+                using (System.Drawing.Pen ln = new System.Drawing.Pen(System.Drawing.Color.FromArgb(70, cy), 1f)) g.DrawRectangle(ln, 0, 0, W - 1, H - 1);
+                float y0 = pad;
+                Glow(g, "PROTEO  //  COPILOTO", fT, cy, pad, y0, 150); y0 += 18 * k;
+                for (int i = 0; i < n; i++) {
+                    System.Drawing.Font f = i == 0 ? fB : fN;
+                    Glow(g, ls[i], f, i == 0 ? System.Drawing.Color.FromArgb(190, 250, 255) : cy, pad, y0, i == 0 ? 255 : 215);
+                    y0 += (i == 0 ? 28 : 22) * k;
+                }
+            }
+        }
+        fT.Dispose(); fB.Dispose(); fN.Dispose();
+        return bmp;
+    }
+    static void Glow(System.Drawing.Graphics g, string s, System.Drawing.Font f, System.Drawing.Color c, float x, float y, int a) {
+        using (System.Drawing.SolidBrush gl = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(a / 5, c)))
+            for (int dx = -2; dx <= 2; dx += 2) for (int dy = -2; dy <= 2; dy += 2) if (dx != 0 || dy != 0) g.DrawString(s, f, gl, x + dx, y + dy);
+        using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(a, c))) g.DrawString(s, f, b, x, y);
+    }
+    static void Push(System.Drawing.Bitmap bmp, float alpha, string cor, float k) {
+        System.Drawing.Rectangle sc = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+        int m = (int)(28 * k), x = sc.Right - bmp.Width - m, y = sc.Top + (int)(sc.Height * 0.16);
+        if (cor == "tl" || cor == "bl") x = sc.Left + m;
+        if (cor == "tc") x = sc.Left + (sc.Width - bmp.Width) / 2;
+        if (cor == "bl" || cor == "br") y = sc.Bottom - bmp.Height - (int)(sc.Height * 0.22);
+        if (cor == "tc") y = sc.Top + (int)(sc.Height * 0.08);
+        IntPtr scr = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(scr), hb = IntPtr.Zero, old = IntPtr.Zero;
+        try {
+            hb = bmp.GetHbitmap(System.Drawing.Color.FromArgb(0)); old = SelectObject(mem, hb);
+            PT pos = new PT(); pos.x = x; pos.y = y; SZ size = new SZ(); size.cx = bmp.Width; size.cy = bmp.Height; PT src = new PT();
+            BLEND b = new BLEND(); b.op = 0; b.flags = 0; b.alpha = (byte)Math.Max(0, Math.Min(255, (int)(alpha * 255))); b.fmt = 1;
+            UpdateLayeredWindow(form.Handle, scr, ref pos, ref size, mem, ref src, 0, ref b, 2);
+            SetWindowPos(form.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // siempre encima, sin quitar el foco al juego
+        } finally {
+            ReleaseDC(IntPtr.Zero, scr); if (hb != IntPtr.Zero) { SelectObject(mem, old); DeleteObject(hb); } DeleteDC(mem);
+        }
+    }
+}
+
 '@
 try {
-    Add-Type -TypeDefinition $src -ReferencedAssemblies System.Speech, System.IO.Compression, System.IO.Compression.FileSystem
+    Add-Type -TypeDefinition $src -ReferencedAssemblies System.Speech, System.IO.Compression, System.IO.Compression.FileSystem, System.Windows.Forms, System.Drawing
 } catch {
     [Console]::Out.WriteLine('ERR ' + ($_.Exception.Message -replace '\s+', ' ')); exit 1
 }
@@ -864,6 +991,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'CURSOR' { [Console]::Out.WriteLine([ProteoCopiloto]::Cursor()) }
             'RECCLICKS' { [Console]::Out.WriteLine([ProteoCopiloto]::RecClicks([int]$p[1])) }
             'RECSTOP' { [ProteoCopiloto]::RecStop() }
+            'HOLO' { [Holo]::Show([int]$p[1], $p[2]) }
+            'HOLOCFG' { [Holo]::Config($p[1], $p[2]) }
+            'HOLOOFF' { [Holo]::Hide() }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }
