@@ -357,18 +357,18 @@ public static class ProteoCopiloto {
     }
 
     // ================= Escucha con Vosk =================
-    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya", "nos", "te", "se", "ahora", "rapido", "anda", "vale", "bueno", "eh", "pues", "este", "esta", "ese", "esa", "mis", "tu", "su", "para", "hasta", "hacia", "copi", "es", "cual" });
+    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya", "nos", "te", "se", "ahora", "rapido", "anda", "vale", "bueno", "eh", "pues", "este", "esta", "ese", "esa", "mis", "tu", "su", "para", "hasta", "hacia", "copi", "es", "cual", "aqui" });
     // Sinonimos y formas verbales -> una sola palabra: asi "dale puntos al escudo" = "anade puntos a los escudos"
     static readonly Dictionary<string, string> CANON = new Dictionary<string, string>();
     static void Syn(string to, string list) { foreach (string w in list.Split(' ')) if (w.Length > 0) CANON[w] = to; }
     static void InitCanon() {
-        Syn("encender", "enciende encender enciendeme enciendes encienda enciendo activa activar activame actives active arranca arrancar arrancame prende prender prendeme conecta conectar enchufa");
-        Syn("apagar", "apaga apagar apagame apagues apague desactiva desactivar desconecta desconectar corta cortar");
-        Syn("subir", "sube subir subeme dale da dame anade anadir anademe anada pon poner ponme mete meter metele mas aumenta aumentar incrementa sumale suma agrega agregar");
-        Syn("bajar", "baja bajar bajame quita quitar quitale quitame reduce reducir menos resta restale disminuye");
-        Syn("abrir", "abre abrir abreme abras muestra muestrame mostrar ensena ensename despliega desplegar");
-        Syn("cerrar", "cierra cerrar cierrame cierres recoge recoger pliega plegar");
-        Syn("equipar", "equipa equipar equipame equipes coge coger cogeme saca sacame selecciona seleccionar seleccioname cambia cambiar usa usar empuna empunar");
+        Syn("encender", "enciendo activo arranco prendo conecto enciende encender enciendeme enciendes encienda enciendo activa activar activame actives active arranca arrancar arrancame prende prender prendeme conecta conectar enchufa");
+        Syn("apagar", "apago desactivo desconecto corto apaga apagar apagame apagues apague desactiva desactivar desconecta desconectar corta cortar");
+        Syn("subir", "subo doy anado pongo meto aumento sumo agrego sube subir subeme dale da dame anade anadir anademe anada pon poner ponme mete meter metele mas aumenta aumentar incrementa sumale suma agrega agregar");
+        Syn("bajar", "bajo quito reduzco resto disminuyo baja bajar bajame quita quitar quitale quitame reduce reducir menos resta restale disminuye");
+        Syn("abrir", "abro muestro abre abrir abreme abras muestra muestrame mostrar ensena ensename despliega desplegar");
+        Syn("cerrar", "cierro recojo pliego cierra cerrar cierrame cierres recoge recoger pliega plegar");
+        Syn("equipar", "equipo equipe cojo saco selecciono cambio uso empuno pillo pilla pillame equipa equipar equipame equipes coge coger cogeme saca sacame selecciona seleccionar seleccioname cambia cambiar usa usar empuna empunar");
         Syn("ruta", "ruta rutas rumbo trayecto trazar traza trazame crea crear creame fija fijar fijame marca marcar marcame calcula calcular llevame lleva planea planear");
         Syn("energia", "energia energias potencia corriente");
         Syn("escudo", "escudo escudos escudito");
@@ -378,9 +378,10 @@ public static class ProteoCopiloto {
         Syn("nave", "nave naves navecita");
         Syn("punto", "punto puntos pip pips");
         Syn("pantalla", "pantalla pantallas monitor mfd");
-        Syn("multiherramienta", "multiherramienta multitool multitul herramienta multiusos");
-        Syn("medico", "medico medica medicas medicos curar curacion sanitaria");
-        Syn("inventario", "inventario mochila");
+        Syn("multiherramienta", "multiherramienta multitool multitul multitud multitools multiusos herramienta multi");
+        Syn("pistola", "pistola pistolas pista pistolita");
+        Syn("medico", "medico medica medicas medicos curar curacion sanitaria curador curadora paramed medgun america americana");
+        Syn("inventario", "inventario mochila alimentario inventarios");
         Syn("luz", "luz luces");
         Syn("puerta", "puerta puertas");
         Syn("misil", "misil misiles");
@@ -504,7 +505,7 @@ public static class ProteoCopiloto {
         if (i < tRep.Length && tRep[i] == "min") { s = new HashSet<string>(s); s.ExceptWith(mWords); }
         if (f.Count == 0 || s.Count == 0) return 0;
         int hit = 0; foreach (string w in f) foreach (string x in s) if (WM(w, x)) { hit++; break; }
-        int extra = 0; foreach (string x in s) { bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
+        int extra = 0; foreach (string x in s) { if (x == "copiloto" && !f.Contains("copiloto")) continue; bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
         float pen = (i < tRep.Length && (tRep[i] == "dest" || tRep[i] == "min")) ? 0.25f : 0.5f; // el nombre raro puede salir como palabras sueltas
         return hit / (f.Count + pen * extra);
     }

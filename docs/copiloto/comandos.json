@@ -476,7 +476,9 @@
     "añade puntos de energía a las armas",
     "pon puntos de energía en las armas",
     "sube la energía de las armas",
-    "añade energía a las armas"
+    "añade energía a las armas",
+    "añade puntos a las armas",
+    "dale puntos a las armas"
    ],
    "a": "v_engineering_assignment_weapons_increase",
    "r": "Energía a armas.",
@@ -491,7 +493,9 @@
     "añade puntos de energía a los motores",
     "pon puntos de energía en los motores",
     "sube la energía de los motores",
-    "añade energía a los motores"
+    "añade energía a los motores",
+    "añade puntos a los motores",
+    "dale puntos a los motores"
    ],
    "a": "v_engineering_assignment_engine_increase",
    "r": "Energía a motores.",
@@ -506,7 +510,9 @@
     "añade puntos de energía a los escudos",
     "pon puntos de energía en los escudos",
     "sube la energía de los escudos",
-    "añade energía a los escudos"
+    "añade energía a los escudos",
+    "añade puntos a los escudos",
+    "dale puntos al escudo"
    ],
    "a": "v_engineering_assignment_shields_increase",
    "r": "Energía a escudos.",
@@ -806,7 +812,9 @@
     "más enfriadores",
     "añade puntos de energía a los enfriadores",
     "sube los enfriadores",
-    "sube la refrigeración"
+    "sube la refrigeración",
+    "añade puntos a los enfriadores",
+    "dale puntos a los enfriadores"
    ],
    "a": "v_cooler_throttle_up",
    "n": "rep",
@@ -959,7 +967,9 @@
     "saca la multiherramienta",
     "multitool",
     "equipa el multitool",
-    "herramienta"
+    "herramienta",
+    "equípame la multitool",
+    "saca la multitool"
    ],
    "a": "select_gadget_pit",
    "r": "Multiherramienta."
@@ -972,7 +982,9 @@
     "equipa la pistola médica",
     "saca la pistola médica",
     "pistola de curar",
-    "dispositivo médico"
+    "dispositivo médico",
+    "equípame la pistola médica",
+    "pistola de curación"
    ],
    "a": "select_gadget_pit",
    "r": "Pistola médica."

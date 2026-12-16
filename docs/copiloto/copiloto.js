@@ -563,16 +563,18 @@ function renderLog() {
 }
 function fixDialog(i) {
   const e = ST.log[i]; if (!e) return;
-  const opts = allCmds().map(c => `<option value="${esc(c.id)}" ${c.id === e.id ? 'selected' : ''}>${esc(c.f[0])}</option>`).join('');
+  const dudosa = ['libre', 'rechazada', 'baja', 'charla'].includes(e.st); // si no la hizo, no damos por buena la que creyó oír
+  const opts = (dudosa ? '<option value="" selected>— Elige la orden —</option>' : '') + allCmds().map(c => `<option value="${esc(c.id)}" ${!dudosa && c.id === e.id ? 'selected' : ''}>${esc(c.f[0])}</option>`).join('');
   const el = $c('#copLog');
   el.insertAdjacentHTML('afterbegin', `<div class="card" id="copFix" style="background:var(--pan2);display:grid;gap:10px">
     <div>Oyó «${esc(e.f)}». ¿Qué querías?</div>
-    <label>Lo que dijiste<input type="text" id="fxF" placeholder="por ejemplo: baja el tren" value="${e.st === 'libre' ? esc(e.f) : ''}"></label>
+    <label>Lo que dijiste<input type="text" id="fxF" placeholder="por ejemplo: baja el tren" value="${dudosa ? esc(e.f) : ''}"></label>
     <label>La orden que querías<select id="fxC">${opts}<option value="__none">Ninguna: no hacer nada con esa frase</option></select></label>
     <div class="row"><button class="btn pri" id="fxOk">Aprender</button><button class="btn" id="fxNo">Cancelar</button></div></div>`);
   $c('#fxNo').onclick = renderLog;
   $c('#fxOk').onclick = () => {
     const said = $c('#fxF').value.trim().toLowerCase(), id = $c('#fxC').value;
+    if (!id) { alert('Elige qué orden querías.'); return; }
     if (id === '__none') { const c = cmdById(e.id); if (c) patch(c, {f: c.f.filter(x => x !== e.f)}); }
     else if (said) { const c = cmdById(id); if (c && !c.f.includes(said)) patch(c, {f: [...c.f, said]}); }
     else if (id !== e.id) { const from = cmdById(e.id), to = cmdById(id); if (from && to) { patch(from, {f: from.f.filter(x => x !== e.f)}); patch(to, {f: [...to.f, e.f]}); } }
