@@ -9,7 +9,11 @@
   "noentiendo": "No te he entendido.",
   "confirma": "¿Seguro? Repítelo.",
   "controles": "Controles actualizados.",
-  "hecho": "Hecho."
+  "hecho": "Hecho.",
+  "saludo": "Hola. ¿Qué quieres ahora?",
+  "gracias": "De nada. Supongo.",
+  "ahi": "Siempre. Por desgracia.",
+  "charla": "Eso no es una orden."
  },
  "comandos": [
   {
@@ -34,7 +38,8 @@
     "corta la energía"
    ],
    "a": "v_power_toggle",
-   "r": "Energía."
+   "r": "Energía.",
+   "min": 0.7
   },
   {
    "id": "propulsores",
@@ -44,7 +49,8 @@
     "alterna los propulsores"
    ],
    "a": "v_power_toggle_thrusters",
-   "r": "Propulsores."
+   "r": "Propulsores.",
+   "min": 0.7
   },
   {
    "id": "escudos",
@@ -54,7 +60,8 @@
     "alterna los escudos"
    ],
    "a": "v_power_toggle_shields",
-   "r": "Escudos."
+   "r": "Escudos.",
+   "min": 0.7
   },
   {
    "id": "armas_on",
@@ -64,7 +71,8 @@
     "alterna las armas"
    ],
    "a": "v_power_toggle_weapons",
-   "r": "Armas."
+   "r": "Armas.",
+   "min": 0.7
   },
   {
    "id": "luces",
@@ -109,7 +117,8 @@
    "a": "v_autoland",
    "how": "hold",
    "ms": 900,
-   "r": "Aterrizando. Otra vez yo."
+   "r": "Aterrizando. Otra vez yo.",
+   "min": 0.7
   },
   {
    "id": "hangar",
@@ -167,7 +176,8 @@
    "a": "v_space_brake",
    "how": "hold",
    "ms": 1500,
-   "r": "Frenando."
+   "r": "Frenando.",
+   "min": 0.7
   },
   {
    "id": "modo",
@@ -181,7 +191,8 @@
    "a": "v_master_mode_cycle_long",
    "how": "hold",
    "ms": 900,
-   "r": "Modo cambiado."
+   "r": "Modo cambiado.",
+   "min": 0.7
   },
   {
    "id": "cuantico",
@@ -194,7 +205,8 @@
    "a": "v_toggle_qdrive_engagement",
    "how": "hold",
    "ms": 1600,
-   "r": "Salto cuántico. Agárrate."
+   "r": "Salto cuántico. Agárrate.",
+   "min": 0.7
   },
   {
    "id": "puertas",
@@ -244,7 +256,8 @@
     "salida de emergencia"
    ],
    "a": "v_emergency_exit",
-   "r": "Fuera. Corre."
+   "r": "Fuera. Corre.",
+   "min": 0.7
   },
   {
    "id": "eyeccion",
@@ -255,7 +268,8 @@
    "a": "v_eject",
    "how": "hold",
    "ms": 600,
-   "r": "Eyección. Ha sido un placer. Mentira."
+   "r": "Eyección. Ha sido un placer. Mentira.",
+   "min": 0.7
   },
   {
    "id": "escaneo",
@@ -310,7 +324,8 @@
     "señuelos"
    ],
    "a": "v_weapon_countermeasure_decoy_launch",
-   "r": "Señuelos fuera."
+   "r": "Señuelos fuera.",
+   "min": 0.7
   },
   {
    "id": "ruido",
@@ -321,7 +336,8 @@
     "contramedidas de ruido"
    ],
    "a": "v_weapon_countermeasure_noise_launch",
-   "r": "Ruido fuera."
+   "r": "Ruido fuera.",
+   "min": 0.7
   },
   {
    "id": "misiles_mas",
@@ -331,7 +347,8 @@
     "añade un misil"
    ],
    "a": "v_weapon_increase_max_missiles",
-   "r": "Más misiles."
+   "r": "Más misiles.",
+   "min": 0.7
   },
   {
    "id": "autofijar",
@@ -562,7 +579,8 @@
    "a": "pl_exit",
    "how": "hold",
    "ms": 1000,
-   "r": "Fuera del asiento."
+   "r": "Fuera del asiento.",
+   "min": 0.7
   },
   {
    "id": "principal",
@@ -599,7 +617,8 @@
     "cuchillo"
    ],
    "a": "select_meleeweapon_pit",
-   "r": "Cuchillo. Qué valiente."
+   "r": "Cuchillo. Qué valiente.",
+   "min": 0.7
   },
   {
    "id": "granada",
@@ -609,7 +628,8 @@
     "accesorio"
    ],
    "a": "select_gadget_pit",
-   "r": "Granada."
+   "r": "Granada.",
+   "min": 0.7
   },
   {
    "id": "punos",
@@ -619,7 +639,8 @@
     "desarmado"
    ],
    "a": "selectUnarmedCombat",
-   "r": "A puñetazos. Tú sabrás."
+   "r": "A puñetazos. Tú sabrás.",
+   "min": 0.7
   },
   {
    "id": "recarga",
@@ -692,6 +713,35 @@
     "luces"
    ],
    "r": "Todo listo. Despega de una vez."
+  }
+ ],
+ "charla": [
+  {
+   "f": [
+    "hola",
+    "hola copiloto",
+    "buenas",
+    "buenos días",
+    "buenas noches",
+    "qué tal"
+   ],
+   "r": "saludo"
+  },
+  {
+   "f": [
+    "gracias",
+    "gracias copiloto",
+    "muy bien"
+   ],
+   "r": "gracias"
+  },
+  {
+   "f": [
+    "estás ahí",
+    "me oyes",
+    "copiloto"
+   ],
+   "r": "ahi"
   }
  ]
 }

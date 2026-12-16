@@ -9,7 +9,7 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
@@ -203,6 +203,8 @@ function helperLine(l) {
   }
   else if (t === 'SIGNAL') { const M = {TooNoisy: 'hay demasiado ruido de fondo', NoSignal: 'no llega sonido del micrófono', TooLoud: 'el micrófono satura: baja su volumen', TooSoft: 'te oigo muy bajo: sube el volumen del micrófono o acércate', TooFast: 'hablas muy rápido', TooSlow: 'hablas muy despacio'}; if (M[a]) diag('Aviso de Windows: ' + M[a] + '.'); }
   else if (t === 'REJECTED') rejected(+a, +b);
+  else if (t === 'FREE') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(b || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt.trim()) logE({f: txt.trim().toLowerCase(), conf: +a, st: 'libre'}); }
+  else if (t === 'NODICT') { dbg('Sin dictado: ' + l.slice(7)); diag('El filtro de charla no está disponible en tu Windows (falta el dictado en español). Sube la «Seguridad al reconocer» o activa la palabra «copiloto».'); }
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
   else if (t === 'HEARD') heard(PHR[+b], +a);
   else if (t === 'ERR') setStatus(l.slice(4) === 'NOXDOTOOL' ? 'Falta xdotool. Instálalo (sudo apt install xdotool) para que el copiloto pueda pulsar teclas.' : 'Error del ayudante: ' + l.slice(4), 'bad');
@@ -229,20 +231,25 @@ function rejected(conf, n) {
   ST.log.unshift({t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: 'rechazada'});
   ST.log = ST.log.slice(0, 60); save(); renderLog();
 }
+function logE(e) { ST.log.unshift(Object.assign({t: Date.now()}, e, {conf: +(+e.conf).toFixed(2)})); ST.log = ST.log.slice(0, 60); save(); renderLog(); }
 function startListen() {
   PHR = [];
   const seen = new Set();
-  allCmds().forEach(c => { if (c.off) return; c.f.forEach(f => { const k = f.toLowerCase().trim(); if (k && !seen.has(k)) { seen.add(k); PHR.push({f: k, id: c.id}); } }); });
-  Object.keys(META).forEach(f => PHR.push({f, meta: META[f]}));
+  const pre = ST.wake ? 'copiloto ' : '';
+  allCmds().forEach(c => { if (c.off) return; c.f.forEach(f => { const k = pre + f.toLowerCase().trim(); if (k.trim() && !seen.has(k)) { seen.add(k); PHR.push({f: k, id: c.id}); } }); });
+  (CAT.charla || []).forEach(g => g.f.forEach(f => { if (!seen.has(f)) { seen.add(f); PHR.push({f, chat: g.r}); } }));
+  Object.keys(META).forEach(f => { if (!seen.has(f)) PHR.push({f, meta: META[f]}); });
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(PHR.map(p => p.f)))));
   const m = MICS.find(x => x.name === ST.mic);
-  send('LISTEN es-ES ' + (m ? m.id : -1) + ' ' + b64);
+  send('LISTEN es-ES ' + (m ? m.id : -1) + (ST.filtro ? '' : 'n') + ' ' + b64);
 }
 
 /* ---------- ejecutar órdenes ---------- */
 function heard(p, conf) {
   if (!p) return;
-  const ok = conf >= ST.conf;
+  const c0 = p.id && cmdById(p.id), need = Math.max(ST.conf, (c0 && c0.min) || 0);
+  const ok = conf >= need;
+  if (p.chat) { if (conf >= ST.conf && !paused) { say(p.chat); logE({f: p.f, conf, st: 'charla'}); } return; }
   if (p.meta) {
     if (!ok) return;
     if (p.meta === 'pause') { paused = true; say('callo'); setStatus('En pausa. Di «copiloto escucha» para volver.', 'warn'); }
@@ -250,7 +257,7 @@ function heard(p, conf) {
     else if (p.meta === 'undo' && !paused) undo();
     return;
   }
-  const entry = {t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: !ok ? 'baja' : paused ? 'pausa' : 'ok'};
+  const entry = {t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: !ok ? (need > ST.conf ? 'peligrosa' : 'baja') : paused ? 'pausa' : 'ok'};
   ST.log.unshift(entry); ST.log = ST.log.slice(0, 60); save();
   if (ok && !paused) run(p.id, entry);
   renderLog();
@@ -313,6 +320,8 @@ function render() {
       <button class="btn" id="copVoz" aria-pressed="${!!ST.voz}">${ST.voz ? 'Voz: sí' : 'Voz: no'}</button></div>
     <label style="margin-top:12px">Seguridad al reconocer: <b id="copConfV">${Math.round(ST.conf * 100)} %</b>
       <input type="range" id="copConf" min="0.3" max="0.9" step="0.05" value="${ST.conf}" style="width:100%"></label>
+    <label class="ck"><input type="checkbox" id="copFiltro" ${ST.filtro ? 'checked' : ''}> Filtro de charla: ignora lo que no suene a orden</label>
+    <label class="ck"><input type="checkbox" id="copWake" ${ST.wake ? 'checked' : ''}> Solo obedecer si empiezo por «copiloto» («copiloto, tren de aterrizaje»)</label>
     <p class="note">Más alto: se equivoca menos pero a veces no te hace caso. Di «eso no» para deshacer la última orden y «deja de escuchar» o «copiloto escucha» para pausar.</p>
   </div>
   <div class="card"><h2>Tus controles</h2>
@@ -362,7 +371,7 @@ function editor(c) {
 }
 function renderLog() {
   const el = $c('#copLog'); if (!el) return;
-  const ST_TXT = {rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  const ST_TXT = {libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
   el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
     <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
 }
@@ -372,7 +381,7 @@ function fixDialog(i) {
   const el = $c('#copLog');
   el.insertAdjacentHTML('afterbegin', `<div class="card" id="copFix" style="background:var(--pan2);display:grid;gap:10px">
     <div>Oyó «${esc(e.f)}». ¿Qué querías?</div>
-    <label>Lo que dijiste<input type="text" id="fxF" placeholder="por ejemplo: baja el tren"></label>
+    <label>Lo que dijiste<input type="text" id="fxF" placeholder="por ejemplo: baja el tren" value="${e.st === 'libre' ? esc(e.f) : ''}"></label>
     <label>La orden que querías<select id="fxC">${opts}<option value="__none">Ninguna: no hacer nada con esa frase</option></select></label>
     <div class="row"><button class="btn pri" id="fxOk">Aprender</button><button class="btn" id="fxNo">Cancelar</button></div></div>`);
   $c('#fxNo').onclick = renderLog;
@@ -428,7 +437,7 @@ async function activate() {
 async function exportVA(btn) {
   if (!window.ProteoVA) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'copiloto/voiceattack.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
   const cmds = allCmds().map(c => Object.assign({}, c, {key: c.s ? undefined : keyOf(c).k, how: c.s ? undefined : howOf(c)}));
-  const {xml, count, skipped} = ProteoVA.buildVap(cmds, VOZ, {layout: 'es'});
+  const {xml, count, skipped} = ProteoVA.buildVap(cmds, VOZ, {layout: 'es', charla: (CAT.charla || []).map(g => ({f: g.f, r: CAT.respuestas[g.r]}))});
   const nota = skipped.length ? ' Sin tecla (no incluidas): ' + skipped.join(', ') + '.' : '';
   if (!NL()) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], {type: 'application/xml'})); a.download = 'ProteoDPS Copiloto.vap'; a.click();
@@ -477,6 +486,7 @@ function bindUI() {
     else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
   });
   root.addEventListener('change', async e => {
+    if (e.target.id === 'copFiltro' || e.target.id === 'copWake') { ST[e.target.id === 'copFiltro' ? 'filtro' : 'wake'] = e.target.checked ? 1 : 0; save(); if (helper) startListen(); render(); return; }
     if (e.target.id === 'copMic') { ST.mic = e.target.value; save(); maxLvl = 0; if (helper) { listening = false; startListen(); setStatus('Cambiando de micrófono…', 'note'); } return; }
     if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
     else if (e.target.id === 'copFile' && e.target.files[0]) {

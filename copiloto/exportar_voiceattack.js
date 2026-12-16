@@ -15,6 +15,7 @@ if (pos[0]) {
 }
 const how = c => c.how || (/double_tap/.test((DEF.a[c.a] || {}).m) ? 'double' : /delayed|hold/.test((DEF.a[c.a] || {}).m || '') && !/smart/.test((DEF.a[c.a] || {}).m) ? 'hold' : 'tap');
 const cmds = CAT.comandos.map(c => Object.assign({}, c, {key: c.a in user ? user[c.a] : (DEF.a[c.a] || {}).k, how: how(c)}));
-const {xml, count, skipped} = VA.buildVap(cmds, VOZ, {sounds: !flags.includes('--sin-voz'), layout: flags.includes('--us') ? 'us' : 'es'});
+const charla = (CAT.charla || []).map(g => ({f: g.f, r: CAT.respuestas[g.r]}));
+const {xml, count, skipped} = VA.buildVap(cmds, VOZ, {sounds: !flags.includes('--sin-voz'), layout: flags.includes('--us') ? 'us' : 'es', charla});
 fs.writeFileSync(pos[1] || 'ProteoDPS Copiloto.vap', xml);
 console.log(count, 'órdenes;', Object.keys(user).length, 'teclas tuyas; sin tecla:', skipped.join(', ') || 'ninguna');

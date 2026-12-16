@@ -146,7 +146,8 @@ public static class ProteoCopiloto {
     }
     static MicStream mic;
     public static string Devices() { return "DEVICES " + MicStream.List(); }
-    public static string Listen(string culture, int device, string[] phrases) {
+    public static string Listen(string culture, int device, string[] phrases) { return Listen(culture, device, phrases, true); }
+    public static string Listen(string culture, int device, string[] phrases, bool freeSpeech) {
         Stop();
         RecognizerInfo ri = null;
         foreach (RecognizerInfo r in SpeechRecognitionEngine.InstalledRecognizers()) {
@@ -160,7 +161,14 @@ public static class ProteoCopiloto {
         eng = new SpeechRecognitionEngine(ri);
         GrammarBuilder gb = new GrammarBuilder(new Choices(uniq.ToArray()));
         gb.Culture = ri.Culture;
-        eng.LoadGrammar(new Grammar(gb));
+        Grammar g = new Grammar(gb); g.Name = "ordenes"; g.Priority = 1;
+        eng.LoadGrammar(g);
+        // Filtro de charla: el dictado libre compite con las ordenes; si gana, lo dicho no era una orden.
+        string dict = "sin-dictado";
+        if (freeSpeech) {
+            try { DictationGrammar dg = new DictationGrammar(); dg.Name = "charla"; dg.Weight = 0.6f; eng.LoadGrammar(dg); dict = "dictado"; }
+            catch (Exception ex) { Out("NODICT " + ex.Message.Replace("\r", " ").Replace("\n", " ")); }
+        }
         if (device < 0) eng.SetInputToDefaultAudioDevice();
         else {
             mic = new MicStream(device);
@@ -168,6 +176,7 @@ public static class ProteoCopiloto {
         }
         eng.SpeechRecognized += delegate (object s, SpeechRecognizedEventArgs e) {
             int n;
+            if (e.Result.Grammar != null && e.Result.Grammar.Name == "charla") { Out("FREE " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(e.Result.Text ?? ""))); return; }
             if (!idx.TryGetValue(e.Result.Text, out n)) return;
             Out("HEARD " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + n);
         };
@@ -187,7 +196,7 @@ public static class ProteoCopiloto {
             Out("SIGNAL " + e.AudioSignalProblem.ToString());
         };
         eng.RecognizeAsync(RecognizeMode.Multiple);
-        return "LISTENING " + ri.Culture.Name + " " + uniq.Count + " " + device;
+        return "LISTENING " + ri.Culture.Name + " " + uniq.Count + " " + device + " " + dict;
     }
     public static void Stop() {
         if (eng == null) { if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } return; }
@@ -212,7 +221,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 # LISTEN <cultura> <microfono: -1 = predeterminado> <frases en base64>
                 $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[3]))
                 $phr = [string[]](ConvertFrom-Json $json)
-                [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], [int]$p[2], $phr))
+                $mic = $p[2]; $free = $true
+                if ($mic.EndsWith('n')) { $free = $false; $mic = $mic.TrimEnd('n') }
+                [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], [int]$mic, $phr, $free))
             }
             'DEVICES' { [Console]::Out.WriteLine([ProteoCopiloto]::Devices()) }
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
