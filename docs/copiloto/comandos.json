@@ -1009,6 +1009,29 @@
    "a": "",
    "dest": 1,
    "r": "Calculando ruta."
+  },
+  {
+   "id": "senal",
+   "c": "Minería",
+   "f": [
+    "qué señal da",
+    "qué firma da",
+    "qué firma tiene",
+    "qué señal tiene",
+    "señal de",
+    "firma de",
+    "cuál es la señal de",
+    "dime la señal de",
+    "dime la firma de",
+    "cuál es la firma de",
+    "señal del",
+    "firma del",
+    "qué señal dan las rocas de",
+    "dónde hay"
+   ],
+   "a": "",
+   "info": "min",
+   "r": ""
   }
  ],
  "charla": [

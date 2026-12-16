@@ -311,10 +311,17 @@ public static class ProteoCopiloto {
                     else { Snd(sndNoEntiendo); res = "noundo"; }
                 }
             } else if (ok && !paused && ty == "chat") { Snd(tSnd[n]); res = "chat"; }
+            else if (ok && !paused && ty == "cmd" && n < tRep.Length && tRep[n] == "min") {
+                string sm = Second("min");
+                int m = FindTail(mName, mForms, sm); if (m < 0) m = FindIn(mName, mForms, sm); if (m < 0) m = FindIn(mName, mForms, curText); if (m < 0) m = FindIn(mName, mForms, curGram);
+                if (m < 0) { Snd(sndNoEntiendo); res = "nomin"; Out("NOMIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curText))); }
+                else { Snd(mClip[m]); res = "info"; Out("INFO " + Convert.ToBase64String(Encoding.UTF8.GetBytes(mName[m]))); }
+            }
             else if (ok && !paused && ty == "cmd") {
                 string stp = WithNum(n, num);
                 if (stp.Contains("{DEST}")) {
-                    string d = FindDest(curText) ?? FindDest(curGram);
+                    string sd = Second("dest");
+                    string d = FindDestTail(sd) ?? FindDest(sd) ?? FindDest(curText) ?? FindDest(curGram);
                     if (d == null) { Snd(sndNoEntiendo); Out("NODEST " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curText))); stp = null; res = "nodest"; }
                     else { Out("ROUTE " + Convert.ToBase64String(Encoding.UTF8.GetBytes(d))); stp = stp.Replace("{DEST}", "tx:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(d))); }
                 }
@@ -350,7 +357,7 @@ public static class ProteoCopiloto {
     }
 
     // ================= Escucha con Vosk =================
-    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya", "nos", "te", "se", "ahora", "rapido", "anda", "vale", "bueno", "eh", "pues", "este", "esta", "ese", "esa", "mis", "tu", "su", "para", "hasta", "hacia", "copi" });
+    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya", "nos", "te", "se", "ahora", "rapido", "anda", "vale", "bueno", "eh", "pues", "este", "esta", "ese", "esa", "mis", "tu", "su", "para", "hasta", "hacia", "copi", "es", "cual" });
     // Sinonimos y formas verbales -> una sola palabra: asi "dale puntos al escudo" = "anade puntos a los escudos"
     static readonly Dictionary<string, string> CANON = new Dictionary<string, string>();
     static void Syn(string to, string list) { foreach (string w in list.Split(' ')) if (w.Length > 0) CANON[w] = to; }
@@ -445,19 +452,48 @@ public static class ProteoCopiloto {
         dName = n.ToArray(); dForms = f.ToArray(); dWords = w; return "DEST " + dName.Length;
     }
     // Busca el destino en lo dicho: primero tal cual, luego aproximado (Lesky -> Levski)
-    static string FindDest(string norm) {
-        string t = " " + norm + " "; string best = null; int bl = 0; float bs = 1;
-        for (int i = 0; i < dName.Length; i++) foreach (string f in dForms[i]) if (f.Length > bl && t.Contains(" " + f + " ")) { best = dName[i]; bl = f.Length; }
-        if (best != null) return best;
+    static string FindDest(string norm) { int i = FindIn(dName, dForms, norm); return i < 0 ? null : dName[i]; }
+    static string FindDestTail(string norm) { int i = FindTail(dName, dForms, norm); return i < 0 ? null : dName[i]; }
+    // ---- Minerales para "que senal da el stileron" (base de datos de mineria del juego) ----
+    static string[] mName = new string[0], mClip = new string[0]; static string[][] mForms = new string[0][]; static HashSet<string> mWords = new HashSet<string>(), mRaw = new HashSet<string>();
+    public static string SetMin(string b64) {
+        List<string> n = new List<string>(), c = new List<string>(); List<string[]> f = new List<string[]>(); HashSet<string> w = new HashSet<string>(), r = new HashSet<string>();
+        foreach (string l in Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n')) {
+            string[] k = l.Split('\t'); if (k.Length < 3 || k[0].Length == 0) continue;
+            List<string> forms = new List<string>(); forms.Add(Norm(k[0]));
+            foreach (string a in k[1].Split('|')) if (a.Length > 0) forms.Add(Norm(a));
+            foreach (string x in forms) foreach (string y in x.Split(' ')) if (y.Length > 0) { w.Add(Canon(y)); r.Add(y); }
+            n.Add(k[0]); f.Add(forms.ToArray()); c.Add(k[2]);
+        }
+        mName = n.ToArray(); mForms = f.ToArray(); mClip = c.ToArray(); mWords = w; mRaw = r; return "MIN " + mName.Length;
+    }
+    static HashSet<string> intentW = new HashSet<string>();
+    // El nombre entero: quita las palabras de la pregunta y junta el resto ("tile ron" -> "tileron" ~ "stileron")
+    static int FindTail(string[] names, string[][] forms, string norm) {
+        StringBuilder b = new StringBuilder();
+        foreach (string w in norm.Split(' ')) if (w.Length > 0 && !intentW.Contains(w) && !STOPW.Contains(w)) b.Append(w);
+        string t = b.ToString(); if (t.Length < 3) return -1;
+        int best = -1; float bs = 0.36f;
+        for (int i = 0; i < names.Length; i++) foreach (string f in forms[i]) {
+            string g = f.Replace(" ", ""); if (g.Length < 3) continue;
+            float r = Lev(t, g) / (float)Math.Max(t.Length, g.Length);
+            if (r < bs) { bs = r; best = i; }
+        }
+        return best;
+    }
+    static int FindIn(string[] names, string[][] forms, string norm) {
+        string t = " " + norm + " "; int best = -1; int bl = 0; float bs = 1;
+        for (int i = 0; i < names.Length; i++) foreach (string f in forms[i]) if (f.Length > bl && t.Contains(" " + f + " ")) { best = i; bl = f.Length; }
+        if (best >= 0) return best;
         string[] w = norm.Split(' ');
-        for (int i = 0; i < dName.Length; i++) foreach (string f in dForms[i]) {
+        for (int i = 0; i < names.Length; i++) foreach (string f in forms[i]) {
             int k = f.Split(' ').Length;
             for (int a = 0; a + k <= w.Length; a++) {
                 string win = string.Join(" ", w, a, k); if (win.Replace(" ", "").Length < 4) continue;
                 bool allStop = true; for (int q = a; q < a + k; q++) if (!STOPW.Contains(w[q])) allStop = false;
                 if (allStop) continue; // "a la" no es "Wala"
                 float r = Lev(win, f) / (float)Math.Max(win.Length, f.Length);
-                if (r < bs && r <= 0.34f) { bs = r; best = dName[i]; }
+                if (r < bs && r <= 0.34f) { bs = r; best = i; }
             }
         }
         return best;
@@ -465,10 +501,12 @@ public static class ProteoCopiloto {
     static float Score(int i, HashSet<string> said, HashSet<string> saidNoNum) {
         HashSet<string> s = HasNumCmd(i) ? saidNoNum : said; HashSet<string> f = vSet[i];
         if (i < tRep.Length && tRep[i] == "dest") { s = new HashSet<string>(s); s.ExceptWith(dWords); }
+        if (i < tRep.Length && tRep[i] == "min") { s = new HashSet<string>(s); s.ExceptWith(mWords); }
         if (f.Count == 0 || s.Count == 0) return 0;
         int hit = 0; foreach (string w in f) foreach (string x in s) if (WM(w, x)) { hit++; break; }
         int extra = 0; foreach (string x in s) { bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
-        return hit / (f.Count + 0.5f * extra);
+        float pen = (i < tRep.Length && (tRep[i] == "dest" || tRep[i] == "min")) ? 0.25f : 0.5f; // el nombre raro puede salir como palabras sueltas
+        return hit / (f.Count + pen * extra);
     }
     static HashSet<string> allW = new HashSet<string>();
     // Junta palabras partidas por el reconocedor ("enfria dores" -> "enfriadores") si asi forman una palabra de las ordenes
@@ -538,7 +576,8 @@ public static class ProteoCopiloto {
             foreach (string w in Regex.Split(p, "[^\\p{L}\\p{N}]+")) if (w.Length > 0 && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
         }
         foreach (string w in NUM.Keys) if (!char.IsDigit(w[0]) && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
-        foreach (string w in dRaw) if (Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w); // nombres de destinos escritos como suenan
+        foreach (string w in dRaw) if (Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
+        foreach (string w in mRaw) if (Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w); // nombres de destinos escritos como suenan
         BuildEarly();
         StringBuilder g = new StringBuilder("[");
         foreach (string w in vocab) g.Append('"').Append(Esc(w)).Append("\",");
@@ -546,9 +585,31 @@ public static class ProteoCopiloto {
         recF = Vosk.vosk_recognizer_new(Vosk.model, 16000f);
         recG = Vosk.vosk_recognizer_new_grm(Vosk.model, 16000f, Vosk.U(g.ToString()));
         allW = new HashSet<string>(); foreach (HashSet<string> h in vSet) allW.UnionWith(h);
-        vLastG = null; vLastP = ""; vDone = null; vSame = 0;
+        vLastG = null; vLastP = ""; vDone = null; vSame = 0; utt.Clear();
+        List<string> intent = new List<string>();
+        intentW = new HashSet<string>();
+        for (int i = 0; i < n; i++) if (i < tRep.Length && (tRep[i] == "dest" || tRep[i] == "min")) foreach (string w in Regex.Split(phrases[i].ToLowerInvariant(), "[^\\p{L}\\p{N}]+")) { intent.Add(w); intentW.Add(Norm(w)); }
+        List<string> dv = new List<string>(intent); dv.AddRange(dRaw); recDest = Narrow(dv);
+        List<string> mv = new List<string>(intent); mv.AddRange(mRaw); recMin = Narrow(mv);
     }
     static string vLastG, vLastP = "", vDone; static int vSame;
+    // Segunda escucha: el mismo audio con un vocabulario solo de nombres (destinos o minerales); acierta mucho mas que el libre
+    static List<byte[]> utt = new List<byte[]>(); static IntPtr recDest = IntPtr.Zero, recMin = IntPtr.Zero;
+    static IntPtr Narrow(IEnumerable<string> words) {
+        StringBuilder g = new StringBuilder("[");
+        HashSet<string> seen = new HashSet<string>();
+        foreach (string w in words) if (w.Length > 0 && seen.Add(w) && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) g.Append('"').Append(Esc(w)).Append("\",");
+        g.Append("\"[unk]\"]");
+        return Vosk.vosk_recognizer_new_grm(Vosk.model, 16000f, Vosk.U(g.ToString()));
+    }
+    static string Second(string kind) {
+        IntPtr r = kind == "dest" ? recDest : recMin; if (r == IntPtr.Zero) return "";
+        Vosk.vosk_recognizer_reset(r);
+        foreach (byte[] b in utt) Vosk.vosk_recognizer_accept_waveform(r, b, b.Length);
+        string t = Norm(Vosk.Txt(Vosk.vosk_recognizer_final_result(r)).Replace("[unk]", " "));
+        Out("VSEC " + kind + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(t)));
+        return t;
+    }
     // Orden exacta (todas sus palabras, ninguna de mas, sin aproximar): la unica que se ejecuta sin esperar al silencio
     static int Exact(string norm) {
         HashSet<string> said = Words(norm, false);
@@ -558,6 +619,8 @@ public static class ProteoCopiloto {
         return -1;
     }
     public static void Feed(byte[] buf, int got) {
+        byte[] cp = new byte[got]; Buffer.BlockCopy(buf, 0, cp, 0, got); utt.Add(cp);
+        if (utt.Count > 300) utt.RemoveAt(0); // maximo 15 s
         double sum = 0; for (int k = 0; k + 1 < got; k += 2) { short v = (short)(buf[k] | (buf[k + 1] << 8)); sum += (double)v * v; }
         if ((DateTime.Now - lastLevel).TotalMilliseconds >= 150) { lastLevel = DateTime.Now; Out("LEVEL " + Math.Min(100, (int)(Math.Sqrt(sum / Math.Max(1, got / 2)) / 32768.0 * 400))); }
         if (Vosk.vosk_recognizer_accept_waveform(recG, buf, got) == 1) vLastG = Vosk.Txt(Vosk.vosk_recognizer_result(recG));
@@ -565,7 +628,7 @@ public static class ProteoCopiloto {
             string t = Vosk.Txt(Vosk.vosk_recognizer_result(recF));
             string gg = vLastG ?? Vosk.Txt(Vosk.vosk_recognizer_final_result(recG)); vLastG = null;
             if (vDone == null) Decide(t, gg, false);
-            vDone = null; vLastP = "";
+            vDone = null; vLastP = ""; utt.Clear();
         } else {
             // Respuesta inmediata: si lo dicho ya es una orden completa y lleva estable 100 ms, se ejecuta sin esperar al silencio
             string p = Vosk.Txt(Vosk.vosk_recognizer_partial_result(recF));
@@ -602,6 +665,8 @@ public static class ProteoCopiloto {
         if (vth != null) { try { vth.Join(1500); } catch { } vth = null; }
         if (recF != IntPtr.Zero) { Vosk.vosk_recognizer_free(recF); recF = IntPtr.Zero; }
         if (recG != IntPtr.Zero) { Vosk.vosk_recognizer_free(recG); recG = IntPtr.Zero; }
+        if (recDest != IntPtr.Zero) { Vosk.vosk_recognizer_free(recDest); recDest = IntPtr.Zero; }
+        if (recMin != IntPtr.Zero) { Vosk.vosk_recognizer_free(recMin); recMin = IntPtr.Zero; }
     }
 
     // ================= Bienvenida al subir a una nave (lee Game.log; nunca la memoria del juego) =================
@@ -765,6 +830,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
             'KEY' { [ProteoCopiloto]::RunReport(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
             'VOSK' { [ProteoCopiloto]::useVosk = ($p[1] -ne 'off'); if ($p[1] -ne 'off') { [Vosk]::Start($p[1]) } }
+            'MIN' { [Console]::Out.WriteLine([ProteoCopiloto]::SetMin($p[1])) }
             'DEST' { [Console]::Out.WriteLine([ProteoCopiloto]::SetDest($p[1])) }
             'CURSOR' { [Console]::Out.WriteLine([ProteoCopiloto]::Cursor()) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }

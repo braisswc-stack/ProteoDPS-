@@ -15,7 +15,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
 function dbg(t) { DBG.push(new Date().toLocaleTimeString('es-ES') + '  ' + t); DBG = DBG.slice(-60); const el = $c('#copDbg'); if (el) { el.textContent = DBG.join('\n'); el.scrollTop = 1e9; } }
-let DEST = [], calWait = null;
+let DEST = [], MIN = {min: []}, calWait = null;
 let CAT = null, DEF = null, VOZ = {}, NAVES = {}, USER = {}, AMINFO = null, GAMEVER = '', GAMEDIR = '', voskOk = false;
 const VOSK_URL = 'https://braisswc-stack.github.io/ProteoDPS-/copiloto/vosk';
 let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
@@ -76,6 +76,7 @@ async function load() {
   const [c, d, v, n] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json', 'voz/naves/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json()).catch(() => ({}))));
   CAT = c; DEF = d; VOZ = v; NAVES = n;
   DEST = await fetch('copiloto/destinos.json').then(r => r.json()).catch(() => []);
+  MIN = await fetch('copiloto/mineria.json').then(r => r.json()).catch(() => ({min: []}));
 }
 const allCmds = () => [...CAT.comandos.map(x => Object.assign({}, x, ST.cmds[x.id] || {}, {f: (ST.cmds[x.id] && ST.cmds[x.id].f) || x.f})), ...ST.custom];
 const cmdById = id => allCmds().find(x => x.id === id);
@@ -200,9 +201,10 @@ function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); sendDest(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
+  else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info'}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
   else if (t === 'CURSOR') { if (calWait) calWait([+a, +b]); }
   else if (t === 'ROUTE' || t === 'NODEST') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'ROUTE') { dbg('Ruta a ' + d64(a)); logE({f: 'Ruta a ' + d64(a), conf: 1, st: 'ok'}); } else diag('No he reconocido el destino en «' + d64(a) + '». Di por ejemplo «créame una ruta hasta Levski».'); }
   else if (t === 'VOSK') {
@@ -285,6 +287,11 @@ function routeSteps() {
   const clic = ([x, y]) => `mv:${x}:${y} w:120 md:1 w:70 mu:1`;
   return [steps(k, 'tap'), 'w:' + (+R.espera || 2000), clic(R.busca), 'w:400', '{DEST}', 'w:1300', clic(R.resultado), 'w:1300', clic(R.fijar)].join(' ');
 }
+function sendMin() {
+  if (!helper || !MIN.min.length || !VOZDIR) return;
+  const rows = MIN.min.map(m => m.n + '\t' + [...(m.a || []), ...(m.v || [])].join('|') + '\t' + VOZDIR + SEP() + 'mineria' + SEP() + m.clip);
+  send('MIN ' + btoa(String.fromCharCode(...new TextEncoder().encode(rows.join('\n')))));
+}
 function sendDest() { if (helper && DEST.length) send('DEST ' + btoa(String.fromCharCode(...new TextEncoder().encode(DEST.map(d => d.n + '\t' + [...(d.a || []), ...(d.v || [])].join('|')).join('\n'))))); }
 async function calibrar(key, btn) {
   if (!helper) { setStatus('Activa el copiloto para calibrar.', 'warn'); return; }
@@ -299,6 +306,7 @@ async function calibrar(key, btn) {
 function stepsOf(c, depth = 0) {
   if (!c || depth > 4) return '';
   if (c.dest) return routeSteps();
+  if (c.info) return 'w:1';
   if (c.s) return c.s.map(id => stepsOf(cmdById(id), depth + 1)).filter(Boolean).join(' w:600 ');
   const {k} = keyOf(c); return k && validKey(k) ? steps(k, howOf(c), c.ms) : '';
 }
@@ -307,6 +315,7 @@ function numOf(c) {
   if (!c) return '';
   if (c.n === 'rep') return 'rep';
   if (c.dest) return 'dest';
+  if (c.info) return c.info;
   if (c.sel) return 'sel:' + Array.from({length: 10}, (_, i) => { const a = c.sel.replace('{n}', i + 1); const k = keyOf({a}).k; return k && validKey(k) ? steps(k, 'tap') : ''; }).join('|');
   return '';
 }
@@ -328,6 +337,23 @@ async function playShip(cls) {
   const c = String(cls).replace(/_\d+$/, ''), id = Object.keys(NAVES).filter(k => c.toLowerCase() === k.toLowerCase() || c.toLowerCase().startsWith(k.toLowerCase() + '_')).sort((a, b) => b.length - a.length)[0];
   if (!id) { play(CAT.respuestas.bordo); return; }
   try { const b = await AC.decodeAudioData(await (await fetch('copiloto/voz/naves/' + NAVES[id])).arrayBuffer()); const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(); } catch (e) {}
+}
+/* Tarjeta de minería: busca un mineral y enseña sus señales, rocas y dónde sale */
+let minQ = '', minSel = '';
+const normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function renderMin() {
+  const el = $c('#copMin'); if (!el) return;
+  const q = normTxt(minQ);
+  const L = MIN.min.filter(m => minSel ? m.n === minSel : q && (normTxt(m.n).includes(q) || (m.a || []).some(a => normTxt(a).includes(q))));
+  if (!L.length) { el.innerHTML = q ? '<p class="note">No encuentro ese mineral.</p>' : ''; return; }
+  el.innerHTML = L.slice(0, 4).map(m => {
+    const sig = m.voz.filter(x => x !== 4000).length ? m.voz.filter(x => x !== 4000) : m.voz;
+    return `<div style="margin-top:10px"><b>${esc(m.n)}</b>${m.a && m.a[0] ? ' <span class="note">(' + esc(m.a[0]) + ')</span>' : ''}
+      <div class="tbl" style="margin-top:6px">${sig.map(s => `<div><span>Señal por roca</span><span><b>${s}</b></span></div><div><span>Grupos de 2 · 3 · 4 · 5 rocas</span><span>${[2, 3, 4, 5].map(k => k * s).join(' · ')}</span></div>`).join('')}
+      ${m.rocas.filter((r, i, A) => A.findIndex(x => x.r === r.r && x.s === r.s && x.min === r.min && x.max === r.max) === i).slice(0, 6).map(r => `<div><span>${esc(r.r)}</span><span>${r.s} · ${r.min}–${r.max} % · prob. ${Math.round(r.p * 100)} %</span></div>`).join('')}</div>
+      ${m.otras && m.otras.length ? `<p class="note">También sale en: ${m.otras.slice(0, 12).map(o => esc(o.r) + ' (' + o.s + ')').join(', ')}</p>` : ''}
+      ${m.donde && m.donde.length ? `<p class="note">Dónde: ${m.donde.slice(0, 25).map(esc).join(', ')}${m.donde.length > 25 ? '…' : ''}</p>` : ''}</div>`;
+  }).join('');
 }
 function table() {
   const MR = {pause: 'callo', resume: 'escucho', undo: 'deshecho'};
@@ -355,6 +381,12 @@ async function writeVoices() {
     const dst = dir + SEP() + 'naves' + SEP() + f;
     if (await exists(dst)) continue;
     await Neutralino.filesystem.writeBinaryFile(dst, await (await fetch('copiloto/voz/naves/' + f)).arrayBuffer()); n++;
+  }
+  try { await Neutralino.filesystem.createDirectory(dir + SEP() + 'mineria'); } catch (e) {}
+  for (const m of MIN.min) {
+    const dst = dir + SEP() + 'mineria' + SEP() + m.clip;
+    if (!m.clip || await exists(dst)) continue;
+    await Neutralino.filesystem.writeBinaryFile(dst, await (await fetch('copiloto/voz/mineria/' + m.clip)).arrayBuffer()); n++;
   }
   VOZDIR = dir; dbg('Voces en ' + dir + (n ? ' (' + n + ' copiadas)' : ''));
 }
@@ -476,6 +508,10 @@ function render() {
     ${verTodo ? `<div class="tbl" style="margin-top:10px">${Object.entries(DEF.a).filter(([n, v]) => v.k || n in USER).map(([n, v]) => {
       const k = n in USER ? USER[n] : v.k; return `<div><span>${esc(v.l)}<small class="src">${esc(n)}</small></span><span>${esc(bonito(k))}${n in USER ? '<span class="src ok">tuya</span>' : ''}</span></div>`; }).join('')}</div>` : ''}
   </div>
+  <div class="card"><h2>Minería: señales de las rocas</h2>
+    <p class="note">Datos del juego (${esc(MIN.ver || '')}). Pregunta por voz «¿qué señal da el stileron?» o búscalo aquí. En el escáner, un grupo de rocas suma su señal: 2 rocas = el doble, 3 = el triple…</p>
+    <input id="copMinQ" placeholder="Mineral (stileron, cuantanium, oro…)" value="${esc(minQ)}" style="width:100%">
+    <div id="copMin"></div></div>
   ${app ? `<div class="card"><h2>Rutas en el mapa estelar</h2>
     <p class="note">Para «créame una ruta hasta Levski» el copiloto abre el mapa (${esc(bonito(keyOf({a: 'v_starmap'}).k))}), busca el destino y fija la ruta con el ratón. Como depende de tu pantalla, enséñale una vez dónde están las cosas: abre el mapa en el juego, pulsa cada botón y deja el ratón encima en 5 segundos.</p>
     <div class="row" style="flex-wrap:wrap;gap:8px">${RPTS.map(([k, l]) => `<button class="btn" data-cal="${k}">${(ST.ruta || {})[k] ? '✔ ' : ''}${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join('')}</div>
@@ -502,7 +538,7 @@ function render() {
           ${editId === c.id ? editor(c) : ''}</div>`;
       }).join('');
     }).join('')}</div></div>`;
-  renderLog();
+  renderLog(); renderMin();
 }
 function editor(c) {
   const nuevo = !c; c = c || {f: [''], c: 'Mías', how: 'tap', r: ''};
@@ -519,7 +555,7 @@ function editor(c) {
 }
 function renderLog() {
   const el = $c('#copLog'); if (!el) return;
-  const ST_TXT = {fuera: '<span class="warn">pulsada fuera del juego</span>', nave: '<span class="ok">bienvenida</span>', libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  const ST_TXT = {info: '<span class="ok">respuesta</span>', fuera: '<span class="warn">pulsada fuera del juego</span>', nave: '<span class="ok">bienvenida</span>', libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
   el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
     <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
 }
@@ -631,6 +667,7 @@ function bindUI() {
     else if (t.id === 'edRst') { delete ST.cmds[editId]; save(); editId = null; render(); }
   });
   root.addEventListener('input', e => {
+    if (e.target.id === 'copMinQ') { minQ = e.target.value; minSel = ''; renderMin(); return; }
     if (e.target.id === 'copQ') { filtro = e.target.value; const p = e.target.selectionStart; render(); const q = $c('#copQ'); q.focus(); q.setSelectionRange(p, p); }
     else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); if (helper) send('CONF ' + ST.conf); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
   });
