@@ -64,7 +64,7 @@ function steps(k, how, ms) {
   if (/^mwheel/.test(main)) core = ['wh:' + (main.endsWith('up') ? 120 : -120)];
   else if (how === 'hold') core = [d(main), 'w:' + (ms || 800), u(main)];
   else if (how === 'double') core = [d(main), 'w:50', u(main), 'w:80', d(main), 'w:50', u(main)];
-  else core = [d(main), 'w:' + (ms || 60), u(main)];
+  else core = [d(main), 'w:' + (ms || 110), u(main)]; // 110 ms: el juego no se la pierde aunque vaya a pocos FPS
   return [...pre, ...(pre.length ? ['w:30'] : []), ...core, ...post].join(' ');
 }
 const NL_OS_ = () => window.NL_OS || 'Windows';
@@ -219,12 +219,31 @@ function helperLine(l) {
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
   else if (t === 'HEARD') { const res = l.split(' ')[3], num = +(l.split(' ')[4] || 0); if (res !== undefined) heardHelper(PHR[+b], +a, res, num); else heard(PHR[+b], +a); }
   else if (t === 'NOSOUND') { if (!jsSound) dbg('El ayudante no puede reproducir la voz (' + a + '); la reproduce la ventana.'); jsSound = true; }
-  else if (t === 'FG') {
-    const [name, el, me] = [a, l.split(' ')[2], l.split(' ')[3]];
-    if (/starcitizen/i.test(name) && el !== '0' && me !== '1') diag('Star Citizen parece ejecutarse como administrador y ProteoDPS no: Windows bloquea así las teclas. Cierra ProteoDPS y ábrelo con clic derecho → «Ejecutar como administrador».');
-    else if (!/starcitizen/i.test(name)) dbg('Ventana activa al pulsar: ' + name + ' (las teclas van a la ventana activa)');
+  else if (t === 'SENT') {
+    const [name, el, me, r] = l.split(' ').slice(1);
+    const sc = /starcitizen/i.test(name || '');
+    if (r && r.startsWith('fail')) diag('Windows ha bloqueado la pulsación (error ' + r.slice(5) + '). Abre ProteoDPS con clic derecho → «Ejecutar como administrador» y vuelve a probar.');
+    else if (!sc) { dbg('⚠ La tecla fue a «' + name + '», no a Star Citizen'); const e = ST.log[0]; if (e && e.st === 'ok' && Date.now() - e.t < 5000) { e.st = 'fuera'; save(); renderLog(); } if (!probando) diag('La última orden se pulsó en la ventana «' + name + '», no en Star Citizen. Las teclas van siempre a la ventana activa: haz clic dentro del juego antes de hablar.'); }
+    else if (el === '1' && me !== '1') diag('Star Citizen se ejecuta como administrador y ProteoDPS no: Windows ignora así las teclas sin avisar. Cierra ProteoDPS y ábrelo con clic derecho → «Ejecutar como administrador».');
+    else { dbg('✔ tecla enviada a Star Citizen' + (el === '-1' && me !== '1' ? ' (si no reacciona, abre ProteoDPS como administrador)' : '')); if (el === '-1' && me !== '1' && probando === 0) diag('Tecla enviada a Star Citizen. Si el juego no ha reaccionado, casi seguro que es porque el juego o el RSI Launcher van como administrador: abre ProteoDPS con clic derecho → «Ejecutar como administrador».'); }
   }
+  else if (t === 'FG') dbg('Ventana activa: ' + a + ' (administrador: ' + ({'1': 'sí', '0': 'no', '-1': '¿?'}[l.split(' ')[2]] || '?') + '; ProteoDPS: ' + (l.split(' ')[3] === '1' ? 'sí' : 'no') + ')');
   else if (t === 'ERR') setStatus(l.slice(4) === 'NOXDOTOOL' ? 'Falta xdotool. Instálalo (sudo apt install xdotool) para que el copiloto pueda pulsar teclas.' : 'Error del ayudante: ' + l.slice(4), 'bad');
+}
+/* Probar una orden desde la lista: cuenta atrás para que dé tiempo a volver al juego */
+let probando = 0;
+function probar(id) {
+  const c = cmdById(id); if (!c) return;
+  if (!helper) { run(id, null); return; }
+  clearInterval(probando); let n = 5;
+  setStatus('Probando «' + c.f[0] + '»: vuelve a Star Citizen; pulso en ' + n + '…', 'note');
+  probando = setInterval(() => {
+    n--;
+    if (n > 0) { setStatus('Probando «' + c.f[0] + '»: vuelve a Star Citizen; pulso en ' + n + '…', 'note'); return; }
+    clearInterval(probando); probando = 0;
+    run(id, null);
+    setStatus('Pulsada «' + c.f[0] + '» (' + bonito(keyOf(c).k) + '). Si el juego no ha reaccionado, mira el «Registro técnico».', 'note');
+  }, 1000);
 }
 const META = {'eso no': 'undo', 'deshaz eso': 'undo', 'deja de escuchar': 'pause', 'silencio copiloto': 'pause', 'copiloto escucha': 'resume', 'vuelve copiloto': 'resume'};
 let bootT = 0, maxLvl = 0, lvlT = 0;
@@ -468,7 +487,7 @@ function editor(c) {
 }
 function renderLog() {
   const el = $c('#copLog'); if (!el) return;
-  const ST_TXT = {nave: '<span class="ok">bienvenida</span>', libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  const ST_TXT = {fuera: '<span class="warn">pulsada fuera del juego</span>', nave: '<span class="ok">bienvenida</span>', libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
   el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
     <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
 }
@@ -568,7 +587,7 @@ function bindUI() {
       if (d) { ST.scDir = d.replace(/[\\/](LIVE|PTU|EPTU|TECH-PREVIEW|HOTFIX)[\\/]?$/i, ''); ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
     }
     else if (t.id === 'copNew') { editId = '__new'; render(); }
-    else if (t.dataset.run) { unlockAudio(); run(t.dataset.run, null); }
+    else if (t.dataset.run) { unlockAudio(); probar(t.dataset.run); }
     else if (t.dataset.ed) { editId = editId === t.dataset.ed ? null : t.dataset.ed; render(); }
     else if (t.dataset.fix) fixDialog(+t.dataset.fix);
     else if (t.id === 'edOk') saveEditor(editId);

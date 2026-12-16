@@ -181,7 +181,14 @@ public static class ProteoCopiloto {
     [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public UNION u; }
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] inputs, int size);
 
-    static void Send(INPUT i) { SendInput(1, new INPUT[] { i }, Marshal.SizeOf(typeof(INPUT))); }
+    static int sendErr;
+    static void Send(INPUT i) { if (SendInput(1, new INPUT[] { i }, Marshal.SizeOf(typeof(INPUT))) == 0) sendErr = Marshal.GetLastWin32Error() + 100000; }
+    // Pulsa y cuenta: SENT <ventana activa> <elevada> <yo admin> ok|fail:<error>  (para saber si la tecla llego al juego)
+    public static void RunReport(string steps) {
+        string fg = CheckTarget(); sendErr = 0;
+        Run(steps);
+        Out("SENT " + fg + " " + (sendErr == 0 ? "ok" : "fail:" + (sendErr - 100000)));
+    }
     static void Key(ushort sc, bool ext, bool up) {
         INPUT i = new INPUT(); i.type = 1; i.u.ki.wScan = sc;
         i.u.ki.dwFlags = 0x0008u | (ext ? 0x0001u : 0u) | (up ? 0x0002u : 0u); Send(i);
@@ -217,7 +224,7 @@ public static class ProteoCopiloto {
     [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern int mciSendString(string cmd, StringBuilder ret, int len, IntPtr cb);
     static void StartWorkers() {
         if (workers) return; workers = true;
-        Thread k = new Thread(delegate () { foreach (string st in keyQ.GetConsumingEnumerable()) { try { CheckTarget(); Run(st); } catch (Exception e) { Out("ERR teclas " + e.Message); } } });
+        Thread k = new Thread(delegate () { foreach (string st in keyQ.GetConsumingEnumerable()) { try { RunReport(st); } catch (Exception e) { Out("ERR teclas " + e.Message); } } });
         k.IsBackground = true; k.Start();
         Thread a = new Thread(delegate () {
             foreach (string f in sndQ.GetConsumingEnumerable()) {
@@ -296,13 +303,14 @@ public static class ProteoCopiloto {
         int e, l; bool ok = GetTokenInformation(t, 20, out e, 4, out l); CloseHandle(t); return ok ? (e != 0 ? 1 : 0) : -1;
     }
     static string lastFg = "";
-    static void CheckTarget() {
+    static string CheckTarget() {
         uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
         string name = "?"; try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
         IntPtr p = OpenProcess(0x1000, false, pid); int el = p == IntPtr.Zero ? -1 : Elevated(p); if (p != IntPtr.Zero) CloseHandle(p);
         int me = Elevated(GetCurrentProcess());
         string fg = name + " " + el + " " + me;
         if (fg != lastFg) { lastFg = fg; Out("FG " + fg); }
+        return fg;
     }
 
     // ================= Escucha con Vosk =================
@@ -650,7 +658,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'PAUSED' { [ProteoCopiloto]::SetPaused($p[1] -eq '1') }
             'DEVICES' { [Console]::Out.WriteLine([ProteoCopiloto]::Devices()) }
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
-            'KEY' { [ProteoCopiloto]::Run(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
+            'KEY' { [ProteoCopiloto]::RunReport(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
             'VOSK' { [ProteoCopiloto]::useVosk = ($p[1] -ne 'off'); if ($p[1] -ne 'off') { [Vosk]::Start($p[1]) } }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
