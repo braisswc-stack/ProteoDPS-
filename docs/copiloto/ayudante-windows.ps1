@@ -50,6 +50,9 @@ public static class ProteoCopiloto {
 
     static SpeechRecognitionEngine eng;
     static Dictionary<string, int> idx;
+    static DateTime lastLevel = DateTime.MinValue;
+    static readonly object outLock = new object();
+    static void Out(string s) { lock (outLock) { Console.Out.WriteLine(s); Console.Out.Flush(); } }
     public static string Installed() {
         List<string> l = new List<string>();
         foreach (RecognizerInfo r in SpeechRecognitionEngine.InstalledRecognizers()) l.Add(r.Culture.Name);
@@ -74,11 +77,25 @@ public static class ProteoCopiloto {
         eng.SpeechRecognized += delegate (object s, SpeechRecognizedEventArgs e) {
             int n;
             if (!idx.TryGetValue(e.Result.Text, out n)) return;
-            Console.Out.WriteLine("HEARD " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + n);
-            Console.Out.Flush();
+            Out("HEARD " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + n);
+        };
+        eng.SpeechRecognitionRejected += delegate (object s, SpeechRecognitionRejectedEventArgs e) {
+            int n = -1; float c = 0;
+            if (e.Result != null && e.Result.Alternates != null && e.Result.Alternates.Count > 0) {
+                RecognizedPhrase a = e.Result.Alternates[0]; c = a.Confidence;
+                if (a.Text != null && !idx.TryGetValue(a.Text, out n)) n = -1;
+            }
+            Out("REJECTED " + c.ToString("0.000", CultureInfo.InvariantCulture) + " " + n);
+        };
+        eng.AudioLevelUpdated += delegate (object s, AudioLevelUpdatedEventArgs e) {
+            if ((DateTime.Now - lastLevel).TotalMilliseconds < 150) return;
+            lastLevel = DateTime.Now; Out("LEVEL " + e.AudioLevel);
+        };
+        eng.AudioSignalProblemOccurred += delegate (object s, AudioSignalProblemOccurredEventArgs e) {
+            Out("SIGNAL " + e.AudioSignalProblem.ToString());
         };
         eng.RecognizeAsync(RecognizeMode.Multiple);
-        return "LISTENING " + ri.Culture.Name;
+        return "LISTENING " + ri.Culture.Name + " " + uniq.Count;
     }
     public static void Stop() {
         if (eng == null) return;

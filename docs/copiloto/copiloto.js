@@ -9,7 +9,7 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.55, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let CAT = null, DEF = null, VOZ = {}, USER = {}, AMINFO = null, GAMEVER = '';
@@ -172,6 +172,8 @@ async function startHelper() {
   await Neutralino.filesystem.writeFile(path, src);
   const cmd = os === 'Windows' ? `powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${path}"` : `bash "${path}"`;
   helper = await Neutralino.os.spawnProcess(cmd);
+  clearTimeout(bootT);
+  bootT = setTimeout(() => { if (!listening) setStatus('El ayudante de voz no responde. Puede que el antivirus haya bloqueado PowerShell: abre Seguridad de Windows → Protección contra virus → Historial de protección y permite ProteoDPS si aparece. Luego pulsa «Reiniciar copiloto».', 'bad'); }, 25000);
   return true;
 }
 function send(line) { if (helper) Neutralino.os.updateSpawnedProcess(helper.id, 'stdIn', line + '\n'); else if (!NL()) logSim(line); }
@@ -185,13 +187,29 @@ function onHelper(e) {
 function helperLine(l) {
   if (!l) return;
   const [t, a, b] = l.split(' ');
-  if (t === 'READY') { if (NL_OS_() === 'Windows') startListen(); else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
-  else if (t === 'LISTENING') { listening = true; setStatus('Escuchando (' + a + '). Habla con normalidad; Star Citizen debe estar en primer plano.', 'ok'); say('hola'); render(); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') startListen(); else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); }
+  else if (t === 'LEVEL') level(+a);
+  else if (t === 'SIGNAL') { const M = {TooNoisy: 'hay demasiado ruido de fondo', NoSignal: 'no llega sonido del micrófono', TooLoud: 'el micrófono satura: baja su volumen', TooSoft: 'te oigo muy bajo: sube el volumen del micrófono o acércate', TooFast: 'hablas muy rápido', TooSlow: 'hablas muy despacio'}; if (M[a]) diag('Aviso de Windows: ' + M[a] + '.'); }
+  else if (t === 'REJECTED') rejected(+a, +b);
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
   else if (t === 'HEARD') heard(PHR[+b], +a);
   else if (t === 'ERR') setStatus(l.slice(4) === 'NOXDOTOOL' ? 'Falta xdotool. Instálalo (sudo apt install xdotool) para que el copiloto pueda pulsar teclas.' : 'Error del ayudante: ' + l.slice(4), 'bad');
 }
 const META = {'eso no': 'undo', 'deshaz eso': 'undo', 'deja de escuchar': 'pause', 'silencio copiloto': 'pause', 'copiloto escucha': 'resume', 'vuelve copiloto': 'resume'};
+let bootT = 0, maxLvl = 0, lvlT = 0;
+function level(n) {
+  const el = $c('#copLvl'); if (el) el.style.width = Math.min(100, n) + '%';
+  if (n > maxLvl) maxLvl = n;
+  clearTimeout(lvlT); lvlT = setTimeout(() => { if (listening && maxLvl < 3) diag('La barra del micrófono no se mueve: Windows no recibe tu voz. Revisa en Configuración → Sistema → Sonido → Entrada que el micrófono que usas sea el predeterminado.'); }, 15000);
+}
+function diag(t) { const d = $c('#copDiag'); if (d) { d.textContent = t; d.hidden = false; } }
+function rejected(conf, n) {
+  const p = PHR[n];
+  if (!p) return;
+  ST.log.unshift({t: Date.now(), f: p.f, id: p.id, conf: +conf.toFixed(2), st: 'rechazada'});
+  ST.log = ST.log.slice(0, 60); save(); renderLog();
+}
 function startListen() {
   PHR = [];
   const seen = new Set();
@@ -251,6 +269,7 @@ const CSS = `
 #v-copiloto .src{font-size:11px;color:var(--mut);margin-left:6px}
 #v-copiloto .lg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 #v-copiloto .lg small{color:var(--mut)}
+#v-copiloto .mic{height:8px;border-radius:4px;background:var(--pan2);overflow:hidden;margin:0 0 12px}#v-copiloto .mic i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fd6a4,#ffb36b);transition:width .12s}
 #v-copiloto .cat{margin:14px 0 2px;font:600 13px Oxanium,sans-serif;color:var(--acc);text-transform:uppercase;letter-spacing:.06em}
 #v-copiloto textarea,#v-copiloto input[type=text],#v-copiloto select{width:100%;min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);padding:8px 10px;font:inherit}
 #v-copiloto .tbl{max-height:420px;overflow:auto;font-size:13px}#v-copiloto .tbl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
@@ -266,6 +285,7 @@ function render() {
   <div class="card"><div class="cop-head"><div><h2 style="margin:0">Copiloto</h2><p class="note" style="margin:4px 0 0">Órdenes de voz para Star Citizen. Funciona con el juego en primer plano.</p></div>
     <span class="pill ${listening && !paused ? 'on' : ''}"><i></i>${listening ? paused ? 'En pausa' : 'Escuchando' : 'Apagada'}</span></div>
     <p id="copSt" class="${statusCls}">${esc(statusTxt || (app ? '' : 'Vista previa: en la web se puede configurar todo, pero solo la app de PC escucha y pulsa teclas.'))}</p>
+    <div class="mic" title="Nivel del micrófono"><i id="copLvl"></i></div><p id="copDiag" class="warn" hidden></p>
     <div class="row"><button class="btn pri" id="copOn">${listening || helper ? 'Reiniciar copiloto' : 'Activar copiloto'}</button>
       ${helper ? '<button class="btn" id="copOff">Apagar</button>' : ''}
       <button class="btn" id="copVoz" aria-pressed="${!!ST.voz}">${ST.voz ? 'Voz: sí' : 'Voz: no'}</button></div>
@@ -317,7 +337,7 @@ function editor(c) {
 }
 function renderLog() {
   const el = $c('#copLog'); if (!el) return;
-  const ST_TXT = {ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  const ST_TXT = {rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
   el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
     <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
 }
@@ -428,6 +448,6 @@ window.Copiloto = {
     }
     render();
   },
-  _test: {parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
+  _test: {helperLine, startListen, parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
 };
 })();
