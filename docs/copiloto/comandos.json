@@ -26,7 +26,18 @@
   "aburrido": "Pues pilota. O mina algo.",
   "bordo": "Bienvenido a bordo.",
   "noruta": "Aún no sé usar tu mapa. Enséñame una ruta en el copiloto.",
-  "rutaok": "Ruta aprendida. Dime adónde vamos."
+  "rutaok": "Ruta aprendida. Dime adónde vamos.",
+  "noclic": "No sé dónde está esa app. Haz clic en ella y me la aprendo.",
+  "aprendido": "Aprendido.",
+  "evt_acept": "Contrato aceptado.",
+  "evt_compl": "Contrato completado. Por fin.",
+  "evt_fallo": "Contrato fallido. Qué sorpresa.",
+  "evt_aband": "Contrato abandonado.",
+  "evt_arm": "Zona de armisticio. Armas bloqueadas.",
+  "evt_noarm": "Fuera del armisticio. Ojo.",
+  "evt_vig": "Espacio vigilado.",
+  "evt_novig": "Sin vigilancia. Cuidado ahí fuera.",
+  "evt_obj": "Nuevo objetivo."
  },
  "comandos": [
   {
@@ -220,7 +231,10 @@
    "f": [
     "frena",
     "freno espacial",
-    "para la nave"
+    "frena la nave",
+    "detén la nave",
+    "frenar",
+    "frena del todo"
    ],
    "a": "v_space_brake",
    "how": "hold",
@@ -309,6 +323,19 @@
    "r": "Modo misiles."
   },
   {
+   "id": "modo_sig",
+   "c": "Vuelo",
+   "f": [
+    "siguiente modo",
+    "alterna armas y misiles",
+    "cambia a misiles",
+    "cambia a armas",
+    "modo siguiente"
+   ],
+   "a": "v_operator_mode_cycle_forward",
+   "r": "Cambio de modo."
+  },
+  {
    "id": "modo_armas",
    "c": "Vuelo",
    "f": [
@@ -317,7 +344,6 @@
     "gestión de armas",
     "modo gestión de armas",
     "modo cañones",
-    "modo disparo",
     "armas listas"
    ],
    "a": "v_set_guns_mode",
@@ -715,6 +741,129 @@
    "r": "MobiGlas."
   },
   {
+   "id": "app_contratos",
+   "c": "Interfaz",
+   "f": [
+    "contratos",
+    "abre contratos",
+    "abre los contratos",
+    "mis contratos",
+    "gestor de contratos",
+    "misiones",
+    "abre las misiones",
+    "ventana de contratos"
+   ],
+   "clic": "contratos",
+   "pre": "mobiglas",
+   "r": "Contratos."
+  },
+  {
+   "id": "app_naves",
+   "c": "Interfaz",
+   "f": [
+    "naves",
+    "mis naves",
+    "abre naves",
+    "gestor de naves",
+    "equipamiento de la nave",
+    "modificar la nave",
+    "personalizar la nave",
+    "apartado de naves",
+    "abre el apartado de naves"
+   ],
+   "clic": "naves",
+   "pre": "mobiglas",
+   "r": "Naves."
+  },
+  {
+   "id": "app_personal",
+   "c": "Interfaz",
+   "f": [
+    "equipamiento personal",
+    "gestor personal",
+    "armadura",
+    "mi armadura"
+   ],
+   "clic": "personal",
+   "pre": "mobiglas",
+   "r": "Equipamiento personal."
+  },
+  {
+   "id": "app_diario",
+   "c": "Interfaz",
+   "f": [
+    "diario",
+    "abre el diario",
+    "notas del diario"
+   ],
+   "clic": "diario",
+   "pre": "mobiglas",
+   "r": "Diario."
+  },
+  {
+   "id": "app_comercio",
+   "c": "Interfaz",
+   "f": [
+    "comercio",
+    "mo trader",
+    "abre comercio",
+    "vender carga"
+   ],
+   "clic": "comercio",
+   "pre": "mobiglas",
+   "r": "Comercio."
+  },
+  {
+   "id": "app_finanzas",
+   "c": "Interfaz",
+   "f": [
+    "cartera",
+    "finanzas",
+    "mis créditos",
+    "cuánto dinero tengo"
+   ],
+   "clic": "finanzas",
+   "pre": "mobiglas",
+   "r": "Cartera."
+  },
+  {
+   "id": "app_contactos",
+   "c": "Interfaz",
+   "f": [
+    "contactos",
+    "amigos",
+    "lista de amigos"
+   ],
+   "clic": "contactos",
+   "pre": "mobiglas",
+   "r": "Contactos."
+  },
+  {
+   "id": "app_inicio",
+   "c": "Interfaz",
+   "f": [
+    "inicio del mobiglas",
+    "pantalla de inicio del mobiglas"
+   ],
+   "clic": "inicio",
+   "pre": "mobiglas",
+   "r": "Inicio."
+  },
+  {
+   "id": "resumen",
+   "c": "Interfaz",
+   "f": [
+    "resumen",
+    "situación",
+    "qué está pasando",
+    "cómo vamos",
+    "estado de la misión",
+    "qué contrato tengo"
+   ],
+   "resumen": 1,
+   "r": "Situación."
+  },
+  {
    "id": "mapa",
    "c": "Interfaz",
    "f": [
@@ -905,7 +1054,6 @@
     "armas a",
     "deja las armas en",
     "ajusta las armas a",
-    "energía de las armas a",
     "armas al nivel",
     "armas a puntos"
    ],
@@ -937,7 +1085,6 @@
     "motores a",
     "deja los motores en",
     "ajusta los motores a",
-    "energía de los motores a",
     "motores al nivel",
     "motores a puntos"
    ],
@@ -969,7 +1116,6 @@
     "escudos a",
     "deja los escudos en",
     "ajusta los escudos a",
-    "energía de los escudos a",
     "escudos al nivel",
     "escudos a puntos"
    ],

@@ -288,6 +288,7 @@ public static class ProteoCopiloto {
         a.IsBackground = true; a.Start();
     }
     static void Snd(string f) { if (!string.IsNullOrEmpty(f)) sndQ.TryAdd(f); }
+    public static void PlayFile(string f) { if (!paused) Snd(f); }
     public static void SetConf(string c) { minConf = float.Parse(c, CultureInfo.InvariantCulture); }
     public static void SetPaused(bool p) { paused = p; }
     // Tabla, una fila por frase: tipo \t minimo \t pasos \t sonido \t meta \t tap ; filas SND \t nombre \t archivo
@@ -745,6 +746,17 @@ public static class ProteoCopiloto {
         Out("SHIP " + cls);
         if (!paused && clip.Length > 0) Snd(clip);
     }
+    // Avisos que el juego pone en el HUD (contrato aceptado, zona de armisticio...): salen en Game.log
+    static string lastEvt = ""; static DateTime lastEvtT = DateTime.MinValue;
+    public static void EventLine(string line) {
+        if (line.IndexOf("notification", StringComparison.OrdinalIgnoreCase) < 0) return;
+        Match m = Regex.Match(line, "notification \"([^\"]+)\"", RegexOptions.IgnoreCase);
+        if (!m.Success) return;
+        string t = Regex.Replace(m.Groups[1].Value, "\\s+", " ").Trim();
+        if (t.Length == 0 || (t == lastEvt && (DateTime.Now - lastEvtT).TotalSeconds < 20)) return;
+        lastEvt = t; lastEvtT = DateTime.Now;
+        Out("EVENT " + Convert.ToBase64String(Encoding.UTF8.GetBytes(t)));
+    }
     public static string WatchLog(string path) {
         logPath = path;
         if (lth != null) return "LOGWATCH " + path;
@@ -761,7 +773,7 @@ public static class ProteoCopiloto {
                                 fs.Seek(posn, SeekOrigin.Begin);
                                 byte[] b = new byte[Math.Min(fs.Length - posn, 4 << 20)];
                                 int r = fs.Read(b, 0, b.Length); posn += r;
-                                foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) ShipLine(l);
+                                foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) { ShipLine(l); EventLine(l); }
                             }
                         }
                     } else { if (posn != 0) Out("LOGMISSING " + p); posn = 0; }
@@ -1011,6 +1023,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'HOLO' { [Holo]::Show([int]$p[1], $p[2]) }
             'HOLOCFG' { [Holo]::Config($p[1], $p[2]) }
             'HOLOOFF' { [Holo]::Hide() }
+            'PLAY' { [ProteoCopiloto]::PlayFile((($p[1..($p.Length - 1)]) -join ' ')) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }
