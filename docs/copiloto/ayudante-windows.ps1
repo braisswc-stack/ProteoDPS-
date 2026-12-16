@@ -39,7 +39,7 @@ public class MicStream : Stream {
     [DllImport("winmm.dll")] static extern int waveInReset(IntPtr h);
     [DllImport("winmm.dll")] static extern int waveInClose(IntPtr h);
 
-    const int NBUF = 8, BUFSZ = 3200; // 8 x 100 ms a 16 kHz, 16 bits, mono
+    const int NBUF = 16, BUFSZ = 1600; // 16 x 50 ms a 16 kHz, 16 bits, mono (trozos cortos = respuesta mas rapida)
     IntPtr h; IntPtr[] hdrs = new IntPtr[NBUF]; AutoResetEvent ev = new AutoResetEvent(false);
     BlockingCollection<byte[]> q = new BlockingCollection<byte[]>(200);
     byte[] cur; int curPos; long pos; volatile bool running = true; Thread th;
@@ -199,6 +199,32 @@ public static class ProteoCopiloto {
     }
     static void Wheel(int delta) { INPUT i = new INPUT(); i.type = 0; i.u.mi.dwFlags = 0x0800; i.u.mi.mouseData = (uint)delta; Send(i); }
 
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    public static string Cursor() { POINT p; GetCursorPos(out p); return "CURSOR " + p.X + " " + p.Y; }
+    // Escribe texto: letras y numeros con codigos de exploracion (los juegos los leen mejor); el resto en Unicode
+    static void TypeText(string t) {
+        const string row1 = "1234567890", rowq = "qwertyuiop", rowa = "asdfghjkl", rowz = "zxcvbnm";
+        foreach (char ch0 in t) {
+            char ch = char.ToLowerInvariant(ch0); int sc = 0; bool shift = char.IsUpper(ch0);
+            int i;
+            if ((i = row1.IndexOf(ch)) >= 0) sc = 0x02 + i;
+            else if ((i = rowq.IndexOf(ch)) >= 0) sc = 0x10 + i;
+            else if ((i = rowa.IndexOf(ch)) >= 0) sc = 0x1E + i;
+            else if ((i = rowz.IndexOf(ch)) >= 0) sc = 0x2C + i;
+            else if (ch == ' ') { sc = 0x39; shift = false; }
+            if (sc > 0) {
+                if (shift) Key(0x2A, false, false);
+                Key((ushort)sc, false, false); Thread.Sleep(25); Key((ushort)sc, false, true);
+                if (shift) Key(0x2A, false, true);
+            } else {
+                INPUT a = new INPUT(); a.type = 1; a.u.ki.wScan = ch0; a.u.ki.dwFlags = 0x0004; Send(a);
+                a.u.ki.dwFlags = 0x0004 | 0x0002; Send(a);
+            }
+            Thread.Sleep(35);
+        }
+    }
     public static void Run(string steps) {
         foreach (string s in steps.Split(' ')) {
             if (s.Length == 0) continue;
@@ -210,6 +236,8 @@ public static class ProteoCopiloto {
                 case "mu": Mouse(int.Parse(p[1]), true); break;
                 case "wh": Wheel(int.Parse(p[1])); break;
                 case "w": Thread.Sleep(int.Parse(p[1])); break;
+                case "mv": SetCursorPos(int.Parse(p[1]), int.Parse(p[2])); break;
+                case "tx": TypeText(Encoding.UTF8.GetString(Convert.FromBase64String(p[1]))); break;
             }
         }
     }
@@ -269,6 +297,7 @@ public static class ProteoCopiloto {
         return st;
     }
     static void Handle(int n, float c) { Handle(n, c, 0); }
+    static string curText = "", curGram = "";
     static void Handle(int n, float c, int num) {
         string res = "0";
         if (n < tType.Length) {
@@ -284,6 +313,13 @@ public static class ProteoCopiloto {
             } else if (ok && !paused && ty == "chat") { Snd(tSnd[n]); res = "chat"; }
             else if (ok && !paused && ty == "cmd") {
                 string stp = WithNum(n, num);
+                if (stp.Contains("{DEST}")) {
+                    string d = FindDest(curText) ?? FindDest(curGram);
+                    if (d == null) { Snd(sndNoEntiendo); Out("NODEST " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curText))); stp = null; res = "nodest"; }
+                    else { Out("ROUTE " + Convert.ToBase64String(Encoding.UTF8.GetBytes(d))); stp = stp.Replace("{DEST}", "tx:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(d))); }
+                }
+                if (stp == null) { }
+                else
                 if (stp.Length == 0) { Snd(sndSinTecla); res = "nokey"; }
                 else { keyQ.Add(stp); Snd(tSnd[n]); res = "run"; if (tTap[n] && stp == tSteps[n]) { lastTap = tSteps[n]; lastTapT = DateTime.Now; } else lastTap = null; }
             } else if (ok && paused) res = "paused";
@@ -314,13 +350,49 @@ public static class ProteoCopiloto {
     }
 
     // ================= Escucha con Vosk =================
-    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya" });
+    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya", "nos", "te", "se", "ahora", "rapido", "anda", "vale", "bueno", "eh", "pues", "este", "esta", "ese", "esa", "mis", "tu", "su", "para", "hasta", "hacia", "copi" });
+    // Sinonimos y formas verbales -> una sola palabra: asi "dale puntos al escudo" = "anade puntos a los escudos"
+    static readonly Dictionary<string, string> CANON = new Dictionary<string, string>();
+    static void Syn(string to, string list) { foreach (string w in list.Split(' ')) if (w.Length > 0) CANON[w] = to; }
+    static void InitCanon() {
+        Syn("encender", "enciende encender enciendeme enciendes encienda enciendo activa activar activame actives active arranca arrancar arrancame prende prender prendeme conecta conectar enchufa");
+        Syn("apagar", "apaga apagar apagame apagues apague desactiva desactivar desconecta desconectar corta cortar");
+        Syn("subir", "sube subir subeme dale da dame anade anadir anademe anada pon poner ponme mete meter metele mas aumenta aumentar incrementa sumale suma agrega agregar");
+        Syn("bajar", "baja bajar bajame quita quitar quitale quitame reduce reducir menos resta restale disminuye");
+        Syn("abrir", "abre abrir abreme abras muestra muestrame mostrar ensena ensename despliega desplegar");
+        Syn("cerrar", "cierra cerrar cierrame cierres recoge recoger pliega plegar");
+        Syn("equipar", "equipa equipar equipame equipes coge coger cogeme saca sacame selecciona seleccionar seleccioname cambia cambiar usa usar empuna empunar");
+        Syn("ruta", "ruta rutas rumbo trayecto trazar traza trazame crea crear creame fija fijar fijame marca marcar marcame calcula calcular llevame lleva planea planear");
+        Syn("energia", "energia energias potencia corriente");
+        Syn("escudo", "escudo escudos escudito");
+        Syn("arma", "arma armas armamento cannon canones canon");
+        Syn("motor", "motor motores propulsion");
+        Syn("enfriador", "enfriador enfriadores refrigeracion refrigerador refrigeradores frio");
+        Syn("nave", "nave naves navecita");
+        Syn("punto", "punto puntos pip pips");
+        Syn("pantalla", "pantalla pantallas monitor mfd");
+        Syn("multiherramienta", "multiherramienta multitool multitul herramienta multiusos");
+        Syn("medico", "medico medica medicas medicos curar curacion sanitaria");
+        Syn("inventario", "inventario mochila");
+        Syn("luz", "luz luces");
+        Syn("puerta", "puerta puertas");
+        Syn("misil", "misil misiles");
+        Syn("tren", "tren patas");
+    }
+    static string Canon(string w) {
+        string c; if (CANON.TryGetValue(w, out c)) return c;
+        if (w.Length > 4 && w.EndsWith("ces")) return w.Substring(0, w.Length - 3) + "z";
+        if (w.Length > 5 && w.EndsWith("es") && "aeiou".IndexOf(w[w.Length - 3]) < 0) return w.Substring(0, w.Length - 2);
+        if (w.Length > 3 && w.EndsWith("s") && "aeiou".IndexOf(w[w.Length - 2]) >= 0) return w.Substring(0, w.Length - 1);
+        return w;
+    }
     static readonly Dictionary<string, int> NUM = new Dictionary<string, int>();
     static ProteoCopiloto() {
         string[] a = { "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez" };
         string[] o = { "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "septima", "octava", "novena", "decima" };
         for (int i = 0; i < 10; i++) { NUM[a[i]] = i + 1; NUM[o[i]] = i + 1; NUM[(i + 1).ToString()] = i + 1; }
         NUM["primero"] = 1; NUM["segundo"] = 2; NUM["tercero"] = 3; NUM["cuarto"] = 4; NUM["quinto"] = 5;
+        InitCanon();
     }
     public static string Norm(string s) {
         string d = (s ?? "").ToLowerInvariant().Normalize(NormalizationForm.FormD);
@@ -354,13 +426,45 @@ public static class ProteoCopiloto {
     static string[] tRep = new string[0];
     static HashSet<string> Words(string norm, bool dropNum) {
         HashSet<string> h = new HashSet<string>();
-        foreach (string w in norm.Split(' ')) if (w.Length > 0 && !STOPW.Contains(w) && !(dropNum && NUM.ContainsKey(w))) h.Add(w);
+        foreach (string w in norm.Split(' ')) if (w.Length > 0 && !STOPW.Contains(w) && !(dropNum && NUM.ContainsKey(w))) h.Add(NUM.ContainsKey(w) ? w : Canon(w));
         return h;
     }
     static bool HasNumCmd(int i) { return i < tRep.Length && tRep[i].Length > 0; }
     // Puntua lo oido contra la frase i: palabras de la frase oidas, penalizando palabras de mas
+    // ---- Destinos para "ruta a ..." ----
+    static string[] dName = new string[0]; static string[][] dForms = new string[0][]; static HashSet<string> dWords = new HashSet<string>(), dRaw = new HashSet<string>();
+    public static string SetDest(string b64) {
+        List<string> n = new List<string>(); List<string[]> f = new List<string[]>(); HashSet<string> w = new HashSet<string>(); dRaw = new HashSet<string>();
+        foreach (string l in Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n')) {
+            string[] c = l.Split('\t'); if (c[0].Length == 0) continue;
+            List<string> forms = new List<string>(); forms.Add(Norm(c[0]));
+            if (c.Length > 1) foreach (string a in c[1].Split('|')) if (a.Length > 0) forms.Add(Norm(a));
+            foreach (string x in forms) foreach (string y in x.Split(' ')) if (y.Length > 0) { w.Add(Canon(y)); dRaw.Add(y); }
+            n.Add(c[0]); f.Add(forms.ToArray());
+        }
+        dName = n.ToArray(); dForms = f.ToArray(); dWords = w; return "DEST " + dName.Length;
+    }
+    // Busca el destino en lo dicho: primero tal cual, luego aproximado (Lesky -> Levski)
+    static string FindDest(string norm) {
+        string t = " " + norm + " "; string best = null; int bl = 0; float bs = 1;
+        for (int i = 0; i < dName.Length; i++) foreach (string f in dForms[i]) if (f.Length > bl && t.Contains(" " + f + " ")) { best = dName[i]; bl = f.Length; }
+        if (best != null) return best;
+        string[] w = norm.Split(' ');
+        for (int i = 0; i < dName.Length; i++) foreach (string f in dForms[i]) {
+            int k = f.Split(' ').Length;
+            for (int a = 0; a + k <= w.Length; a++) {
+                string win = string.Join(" ", w, a, k); if (win.Replace(" ", "").Length < 4) continue;
+                bool allStop = true; for (int q = a; q < a + k; q++) if (!STOPW.Contains(w[q])) allStop = false;
+                if (allStop) continue; // "a la" no es "Wala"
+                float r = Lev(win, f) / (float)Math.Max(win.Length, f.Length);
+                if (r < bs && r <= 0.34f) { bs = r; best = dName[i]; }
+            }
+        }
+        return best;
+    }
     static float Score(int i, HashSet<string> said, HashSet<string> saidNoNum) {
         HashSet<string> s = HasNumCmd(i) ? saidNoNum : said; HashSet<string> f = vSet[i];
+        if (i < tRep.Length && tRep[i] == "dest") { s = new HashSet<string>(s); s.ExceptWith(dWords); }
         if (f.Count == 0 || s.Count == 0) return 0;
         int hit = 0; foreach (string w in f) foreach (string x in s) if (WM(w, x)) { hit++; break; }
         int extra = 0; foreach (string x in s) { bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
@@ -405,7 +509,7 @@ public static class ProteoCopiloto {
     }
     static float Thr(int i) { return Math.Max(0.6f, Math.Max(minConf, i < tMin.Length ? tMin[i] : 0)); }
     static void Decide(string free, string gram, bool early) {
-        string nt = Join(Norm(free)); int num = Number(nt);
+        string nt = Join(Norm(free)); int num = Number(nt); curText = nt; curGram = Norm(gram.Replace("[unk]", " "));
         Out("VTXT " + (early ? "1 " : "0 ") + Convert.ToBase64String(Encoding.UTF8.GetBytes(free)) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(gram)));
         float sc = 0; int i = -1; if (nt.Length > 0) i = Best(nt, out sc);
         if (i >= 0 && sc >= Thr(i)) { Handle(i, sc, num); return; }
@@ -434,6 +538,7 @@ public static class ProteoCopiloto {
             foreach (string w in Regex.Split(p, "[^\\p{L}\\p{N}]+")) if (w.Length > 0 && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
         }
         foreach (string w in NUM.Keys) if (!char.IsDigit(w[0]) && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
+        foreach (string w in dRaw) if (Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w); // nombres de destinos escritos como suenan
         BuildEarly();
         StringBuilder g = new StringBuilder("[");
         foreach (string w in vocab) g.Append('"').Append(Esc(w)).Append("\",");
@@ -479,7 +584,7 @@ public static class ProteoCopiloto {
         vrun = true;
         MicStream m = mic;
         vth = new Thread(delegate () {
-            byte[] buf = new byte[3200];
+            byte[] buf = new byte[1600];
             try {
                 while (vrun) {
                     int got = m.Read(buf, 0, buf.Length);
@@ -660,6 +765,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
             'KEY' { [ProteoCopiloto]::RunReport(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
             'VOSK' { [ProteoCopiloto]::useVosk = ($p[1] -ne 'off'); if ($p[1] -ne 'off') { [Vosk]::Start($p[1]) } }
+            'DEST' { [Console]::Out.WriteLine([ProteoCopiloto]::SetDest($p[1])) }
+            'CURSOR' { [Console]::Out.WriteLine([ProteoCopiloto]::Cursor()) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }

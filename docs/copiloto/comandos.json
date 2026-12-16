@@ -667,11 +667,14 @@
    "c": "Personaje",
    "f": [
     "granada",
-    "accesorio"
+    "saca una granada",
+    "equipa una granada",
+    "prepara una granada"
    ],
-   "a": "select_gadget_pit",
+   "a": "pc_qs_grenades",
    "r": "Granada.",
-   "min": 0.7
+   "min": 0.7,
+   "how": "tap"
   },
   {
    "id": "punos",
@@ -933,6 +936,79 @@
    "a": "v_mfd_select_view_ifcs_short",
    "sel": "v_mfd_soft_select_mfd_{n}_short",
    "r": "Control de vuelo."
+  },
+  {
+   "id": "inventario",
+   "c": "Personaje",
+   "f": [
+    "abre el inventario",
+    "inventario",
+    "abrir inventario",
+    "cierra el inventario",
+    "enséñame el inventario"
+   ],
+   "a": "pc_pit_inventory",
+   "r": "Inventario."
+  },
+  {
+   "id": "multiherramienta",
+   "c": "Personaje",
+   "f": [
+    "multiherramienta",
+    "equipa la multiherramienta",
+    "saca la multiherramienta",
+    "multitool",
+    "equipa el multitool",
+    "herramienta"
+   ],
+   "a": "select_gadget_pit",
+   "r": "Multiherramienta."
+  },
+  {
+   "id": "pistola_medica",
+   "c": "Personaje",
+   "f": [
+    "pistola médica",
+    "equipa la pistola médica",
+    "saca la pistola médica",
+    "pistola de curar",
+    "dispositivo médico"
+   ],
+   "a": "select_gadget_pit",
+   "r": "Pistola médica."
+  },
+  {
+   "id": "medpen",
+   "c": "Personaje",
+   "f": [
+    "medpen",
+    "usa el medpen",
+    "cúrate",
+    "cúrame",
+    "inyéctate",
+    "pínchate"
+   ],
+   "a": "pc_qs_consumables",
+   "how": "tap",
+   "r": "Medpen. No te acostumbres."
+  },
+  {
+   "id": "ruta",
+   "c": "Navegación",
+   "f": [
+    "crea una ruta",
+    "créame una ruta",
+    "ruta hasta",
+    "ruta a",
+    "traza una ruta",
+    "llévame a",
+    "pon rumbo a",
+    "fija una ruta",
+    "marca una ruta"
+   ],
+   "a": "",
+   "dest": 1,
+   "r": "Calculando ruta."
   }
  ],
  "charla": [

@@ -10,11 +10,12 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
 function dbg(t) { DBG.push(new Date().toLocaleTimeString('es-ES') + '  ' + t); DBG = DBG.slice(-60); const el = $c('#copDbg'); if (el) { el.textContent = DBG.join('\n'); el.scrollTop = 1e9; } }
+let DEST = [], calWait = null;
 let CAT = null, DEF = null, VOZ = {}, NAVES = {}, USER = {}, AMINFO = null, GAMEVER = '', GAMEDIR = '', voskOk = false;
 const VOSK_URL = 'https://braisswc-stack.github.io/ProteoDPS-/copiloto/vosk';
 let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
@@ -74,6 +75,7 @@ async function load() {
   if (CAT) return;
   const [c, d, v, n] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json', 'voz/naves/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json()).catch(() => ({}))));
   CAT = c; DEF = d; VOZ = v; NAVES = n;
+  DEST = await fetch('copiloto/destinos.json').then(r => r.json()).catch(() => []);
 }
 const allCmds = () => [...CAT.comandos.map(x => Object.assign({}, x, ST.cmds[x.id] || {}, {f: (ST.cmds[x.id] && ST.cmds[x.id].f) || x.f})), ...ST.custom];
 const cmdById = id => allCmds().find(x => x.id === id);
@@ -198,9 +200,11 @@ function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); sendDest(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
+  else if (t === 'CURSOR') { if (calWait) calWait([+a, +b]); }
+  else if (t === 'ROUTE' || t === 'NODEST') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'ROUTE') { dbg('Ruta a ' + d64(a)); logE({f: 'Ruta a ' + d64(a), conf: 1, st: 'ok'}); } else diag('No he reconocido el destino en «' + d64(a) + '». Di por ejemplo «créame una ruta hasta Levski».'); }
   else if (t === 'VOSK') {
     if (a === 'OK') { voskOk = true; dbg('Reconocimiento mejorado (Vosk) listo'); startListen(); }
     else if (a === 'DL') setStatus('Descargando el reconocimiento de voz mejorado (unos 55 MB, solo la primera vez)… Mientras tanto escucha el de Windows.', 'note');
@@ -271,8 +275,30 @@ function logE(e) { ST.log.unshift(Object.assign({t: Date.now()}, e, {conf: +(+e.
 /* Tabla para el ayudante: con ella decide y actúa solo, aunque esta ventana esté en segundo plano */
 let VOZDIR = '';
 const sndPath = text => { const f = text && (VOZ[text] || ''); return f && VOZDIR ? VOZDIR + SEP() + f : ''; };
+/* Ruta en el mapa estelar: abre el mapa, pulsa en la búsqueda, escribe el destino, elige el primer resultado y fija la ruta.
+   Las posiciones de la pantalla las calibra el jugador una vez (dependen de su resolución). */
+const RPTS = [['busca', 'la caja de búsqueda del mapa'], ['resultado', 'el primer resultado de la búsqueda'], ['fijar', 'el botón «Fijar ruta»']];
+function routeSteps() {
+  const R = ST.ruta || {};
+  if (!RPTS.every(([k]) => Array.isArray(R[k]))) return '';
+  const {k} = keyOf({a: 'v_starmap'}); if (!k || !validKey(k)) return '';
+  const clic = ([x, y]) => `mv:${x}:${y} w:120 md:1 w:70 mu:1`;
+  return [steps(k, 'tap'), 'w:' + (+R.espera || 2000), clic(R.busca), 'w:400', '{DEST}', 'w:1300', clic(R.resultado), 'w:1300', clic(R.fijar)].join(' ');
+}
+function sendDest() { if (helper && DEST.length) send('DEST ' + btoa(String.fromCharCode(...new TextEncoder().encode(DEST.map(d => d.n + '\t' + [...(d.a || []), ...(d.v || [])].join('|')).join('\n'))))); }
+async function calibrar(key, btn) {
+  if (!helper) { setStatus('Activa el copiloto para calibrar.', 'warn'); return; }
+  const lab = RPTS.find(x => x[0] === key)[1];
+  for (let n = 5; n > 0; n--) { setStatus('Abre el mapa estelar en el juego y deja el ratón sobre ' + lab + '. Guardo la posición en ' + n + '…', 'note'); await new Promise(r => setTimeout(r, 1000)); }
+  const pos = await new Promise(res => { calWait = res; send('CURSOR'); setTimeout(() => res(null), 3000); });
+  calWait = null;
+  if (!pos) { setStatus('No pude leer la posición del ratón.', 'bad'); return; }
+  ST.ruta = Object.assign({}, ST.ruta, {[key]: pos}); save();
+  setStatus('Guardado: ' + lab + ' en ' + pos.join(', ') + '.', 'ok'); render(); if (listening) startListen();
+}
 function stepsOf(c, depth = 0) {
   if (!c || depth > 4) return '';
+  if (c.dest) return routeSteps();
   if (c.s) return c.s.map(id => stepsOf(cmdById(id), depth + 1)).filter(Boolean).join(' w:600 ');
   const {k} = keyOf(c); return k && validKey(k) ? steps(k, howOf(c), c.ms) : '';
 }
@@ -280,6 +306,7 @@ function stepsOf(c, depth = 0) {
 function numOf(c) {
   if (!c) return '';
   if (c.n === 'rep') return 'rep';
+  if (c.dest) return 'dest';
   if (c.sel) return 'sel:' + Array.from({length: 10}, (_, i) => { const a = c.sel.replace('{n}', i + 1); const k = keyOf({a}).k; return k && validKey(k) ? steps(k, 'tap') : ''; }).join('|');
   return '';
 }
@@ -449,6 +476,11 @@ function render() {
     ${verTodo ? `<div class="tbl" style="margin-top:10px">${Object.entries(DEF.a).filter(([n, v]) => v.k || n in USER).map(([n, v]) => {
       const k = n in USER ? USER[n] : v.k; return `<div><span>${esc(v.l)}<small class="src">${esc(n)}</small></span><span>${esc(bonito(k))}${n in USER ? '<span class="src ok">tuya</span>' : ''}</span></div>`; }).join('')}</div>` : ''}
   </div>
+  ${app ? `<div class="card"><h2>Rutas en el mapa estelar</h2>
+    <p class="note">Para «créame una ruta hasta Levski» el copiloto abre el mapa (${esc(bonito(keyOf({a: 'v_starmap'}).k))}), busca el destino y fija la ruta con el ratón. Como depende de tu pantalla, enséñale una vez dónde están las cosas: abre el mapa en el juego, pulsa cada botón y deja el ratón encima en 5 segundos.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px">${RPTS.map(([k, l]) => `<button class="btn" data-cal="${k}">${(ST.ruta || {})[k] ? '✔ ' : ''}${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join('')}</div>
+    <label style="margin-top:8px">Espera a que abra el mapa (ms) <input id="copRutaEsp" type="number" min="500" max="8000" step="100" value="${+(ST.ruta || {}).espera || 2000}" style="width:90px"></label>
+    <p class="note">${routeSteps() ? 'Listo. Destinos: ' + DEST.length + ' (sistemas, planetas, lunas, ciudades y estaciones).' : 'Falta calibrar.'}</p></div>` : ''}
   ${app ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Registro técnico</h2><button class="btn" id="copDbgCp">Copiar</button></div>
     <pre id="copDbg" style="max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;background:var(--pan2);border-radius:10px;padding:10px;margin:10px 0 0">${esc(DBG.join('\n')) || 'Pulsa «Activar copiloto».'}</pre>
     <p class="note">Si algo no funciona, mándame una captura de este cuadro.</p></div>` : ''}
@@ -463,7 +495,7 @@ function render() {
       if (!L.length) return '';
       return `<div class="cat">${esc(cat)}</div>` + L.map(c => {
         const {k, src} = c.s ? {k: '', src: ''} : keyOf(c);
-        const lab = c.s ? 'Rutina: ' + c.s.map(x => (cmdById(x) || {f: [x]}).f[0]).join(' → ') : c.a ? (DEF.a[c.a] || {}).l || c.a : 'Tecla directa';
+        const lab = c.dest ? 'Ruta en el mapa estelar (calibra abajo)' : c.sel && !c.a ? 'Elegir pantalla N' : c.s ? 'Rutina: ' + c.s.map(x => (cmdById(x) || {f: [x]}).f[0]).join(' → ') : c.a ? (DEF.a[c.a] || {}).l || c.a : 'Tecla directa';
         return `<div class="cmd" data-id="${esc(c.id)}"><div><b>«${esc(c.f[0])}»</b>${c.off ? ' <span class="warn">(desactivada)</span>' : ''}<div class="meta">${esc(lab)}${src ? `<span class="src">${src === 'tuyo' ? 'tu tecla del juego' : src === 'copiloto' ? 'tecla del copiloto' : 'de serie'}</span>` : ''}</div></div>
           <div class="row" style="flex-wrap:nowrap">${c.s ? '' : `<span class="k ${k ? '' : 'no'}">${esc(bonito(k))}</span>`}<button class="btn" data-run="${esc(c.id)}" title="Probar">▶</button><button class="btn" data-ed="${esc(c.id)}">Editar</button></div>
           ${c.f.length > 1 ? `<div class="f">También: ${c.f.slice(1).map(x => '«' + esc(x) + '»').join(', ')}</div>` : ''}
@@ -579,6 +611,7 @@ function bindUI() {
     else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; setStatus('Copiloto apagada.', 'note'); render(); }
     else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
     else if (t.id === 'copVA') exportVA(t);
+    else if (t.dataset.cal) calibrar(t.dataset.cal, t);
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
@@ -604,6 +637,7 @@ function bindUI() {
   root.addEventListener('change', async e => {
     if (e.target.id === 'copFiltro' || e.target.id === 'copWake') { ST[e.target.id === 'copFiltro' ? 'filtro' : 'wake'] = e.target.checked ? 1 : 0; save(); if (helper) startListen(); render(); return; }
     if (e.target.id === 'copMotor') { ST.motor = e.target.value; save(); if (helper) { send('VOSK ' + (ST.motor === 'windows' ? 'off' : VOSK_URL)); if (ST.motor === 'windows') voskOk = false; startListen(); } render(); return; }
+    if (e.target.id === 'copRutaEsp') { ST.ruta = Object.assign({}, ST.ruta, {espera: Math.max(500, Math.min(8000, +e.target.value || 2000))}); save(); if (listening) startListen(); return; }
     if (e.target.id === 'copSaludo') { ST.saludo = e.target.checked ? 1 : 0; save(); sendShips(); render(); return; }
     if (e.target.id === 'copMic') { ST.mic = e.target.value; save(); maxLvl = 0; if (helper) { listening = false; startListen(); setStatus('Cambiando de micrófono…', 'note'); } return; }
     if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
