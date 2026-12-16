@@ -1,6 +1,7 @@
 /* ProteoDPS Copiloto: órdenes de voz para Star Citizen (app de PC).
    - Lee tus controles (actionmaps.xml) y los vigila mientras juegas; sin él usa los de serie del juego.
-   - Reconoce la voz con el motor de Windows y pulsa las teclas como un teclado (igual que VoiceAttack).
+   - Reconoce la voz con Vosk (sin conexión; o el motor de Windows) y pulsa las teclas como un teclado (igual que VoiceAttack).
+   - Al subir a una nave te saluda: el ayudante lee Game.log (solo el registro de texto del juego).
    - Aprende: correcciones, frases nuevas, teclas y órdenes propias se guardan en este PC.
    Nunca lee la memoria del juego ni modifica sus archivos. */
 (() => {
@@ -9,12 +10,13 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
 function dbg(t) { DBG.push(new Date().toLocaleTimeString('es-ES') + '  ' + t); DBG = DBG.slice(-60); const el = $c('#copDbg'); if (el) { el.textContent = DBG.join('\n'); el.scrollTop = 1e9; } }
-let CAT = null, DEF = null, VOZ = {}, USER = {}, AMINFO = null, GAMEVER = '';
+let CAT = null, DEF = null, VOZ = {}, NAVES = {}, USER = {}, AMINFO = null, GAMEVER = '', GAMEDIR = '', voskOk = false;
+const VOSK_URL = 'https://braisswc-stack.github.io/ProteoDPS-/copiloto/vosk';
 let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
 
 /* ---------- teclas ---------- */
@@ -70,8 +72,8 @@ const NL_OS_ = () => window.NL_OS || 'Windows';
 /* ---------- datos ---------- */
 async function load() {
   if (CAT) return;
-  const [c, d, v] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json())));
-  CAT = c; DEF = d; VOZ = v;
+  const [c, d, v, n] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json', 'voz/naves/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json()).catch(() => ({}))));
+  CAT = c; DEF = d; VOZ = v; NAVES = n;
 }
 const allCmds = () => [...CAT.comandos.map(x => Object.assign({}, x, ST.cmds[x.id] || {}, {f: (ST.cmds[x.id] && ST.cmds[x.id].f) || x.f})), ...ST.custom];
 const cmdById = id => allCmds().find(x => x.id === id);
@@ -134,6 +136,7 @@ async function readGame(silent) {
   let am = ST.amPath, dir = '';
   if (!am) { const g = await findGame(); if (g) { am = g.am; dir = g.dir; } }
   else dir = am.split(/[\\/]user[\\/]client/i)[0];
+  if (dir && dir !== GAMEDIR) { GAMEDIR = dir; logWatch(); }
   if (dir) {
     try { const man = JSON.parse(await Neutralino.filesystem.readFile(dir + SEP() + 'build_manifest.id')); GAMEVER = (man.Data && (man.Data.Branch + ' · ' + man.Data.RequestedP4ChangeNum)) || ''; } catch (e) {}
   }
@@ -195,9 +198,16 @@ function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
+  else if (t === 'VOSK') {
+    if (a === 'OK') { voskOk = true; dbg('Reconocimiento mejorado (Vosk) listo'); startListen(); }
+    else if (a === 'DL') setStatus('Descargando el reconocimiento de voz mejorado (unos 55 MB, solo la primera vez)… Mientras tanto escucha el de Windows.', 'note');
+    else if (a === 'FAIL') { voskOk = false; diag('No se pudo preparar el reconocimiento mejorado: ' + l.slice(10) + '. Sigo con el de Windows (menos preciso).'); }
+  }
+  else if (t === 'VTXT') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; dbg('oído: «' + d64(b) + '»' + (a === '1' ? ' (al momento)' : '') + (l.split(' ')[3] ? ' · gramática: «' + d64(l.split(' ')[3]) + '»' : '')); }
+  else if (t === 'SHIP') { const sh = shipName(a); logE({f: 'Subes a ' + sh, conf: 1, st: 'nave'}); if (jsSound && ST.saludo && !paused) playShip(a); }
   else if (t === 'DEVICES') {
     try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
     render();
@@ -207,7 +217,7 @@ function helperLine(l) {
   else if (t === 'FREE') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(b || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt.trim()) logE({f: txt.trim().toLowerCase(), conf: +a, st: 'libre'}); }
   else if (t === 'NODICT') { dbg('Sin dictado: ' + l.slice(7)); diag('El filtro de charla no está disponible en tu Windows (falta el dictado en español). Sube la «Seguridad al reconocer» o activa la palabra «copiloto».'); }
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
-  else if (t === 'HEARD') { const res = l.split(' ')[3]; if (res !== undefined) heardHelper(PHR[+b], +a, res); else heard(PHR[+b], +a); }
+  else if (t === 'HEARD') { const res = l.split(' ')[3], num = +(l.split(' ')[4] || 0); if (res !== undefined) heardHelper(PHR[+b], +a, res, num); else heard(PHR[+b], +a); }
   else if (t === 'NOSOUND') { if (!jsSound) dbg('El ayudante no puede reproducir la voz (' + a + '); la reproduce la ventana.'); jsSound = true; }
   else if (t === 'FG') {
     const [name, el, me] = [a, l.split(' ')[2], l.split(' ')[3]];
@@ -247,13 +257,39 @@ function stepsOf(c, depth = 0) {
   if (c.s) return c.s.map(id => stepsOf(cmdById(id), depth + 1)).filter(Boolean).join(' w:600 ');
   const {k} = keyOf(c); return k && validKey(k) ? steps(k, howOf(c), c.ms) : '';
 }
+/* Órdenes con número: «rep» la repite n veces (2 puntos de energía); «sel» elige antes la pantalla n */
+function numOf(c) {
+  if (!c) return '';
+  if (c.n === 'rep') return 'rep';
+  if (c.sel) return 'sel:' + Array.from({length: 10}, (_, i) => { const a = c.sel.replace('{n}', i + 1); const k = keyOf({a}).k; return k && validKey(k) ? steps(k, 'tap') : ''; }).join('|');
+  return '';
+}
+/* Bienvenida al subir a una nave: el ayudante lee Game.log y pone el saludo de esa nave */
+function shipName(cls) {
+  const S = (typeof D !== 'undefined' && D && D.s) || [];
+  const c = String(cls || '').replace(/_\d+$/, '');
+  const m = S.find(x => x.id.toLowerCase() === c.toLowerCase()) || S.filter(x => c.toLowerCase().startsWith(x.id.toLowerCase() + '_')).sort((a, b) => b.id.length - a.id.length)[0];
+  return m ? m.n : c.replace(/_/g, ' ');
+}
+function sendShips() {
+  if (!helper || !VOZDIR) return;
+  const rows = ST.saludo ? Object.entries(NAVES).map(([id, f]) => id + '\t' + VOZDIR + SEP() + 'naves' + SEP() + f) : [];
+  rows.push('*\t' + (ST.saludo ? sndPath(CAT.respuestas.bordo) : ''));
+  send('SHIPS ' + btoa(String.fromCharCode(...new TextEncoder().encode(rows.join('\n')))));
+}
+function logWatch() { if (helper && GAMEDIR && NL_OS_() === 'Windows') send('LOGWATCH ' + GAMEDIR + SEP() + 'Game.log'); }
+async function playShip(cls) {
+  const c = String(cls).replace(/_\d+$/, ''), id = Object.keys(NAVES).filter(k => c.toLowerCase() === k.toLowerCase() || c.toLowerCase().startsWith(k.toLowerCase() + '_')).sort((a, b) => b.length - a.length)[0];
+  if (!id) { play(CAT.respuestas.bordo); return; }
+  try { const b = await AC.decodeAudioData(await (await fetch('copiloto/voz/naves/' + NAVES[id])).arrayBuffer()); const s = AC.createBufferSource(); s.buffer = b; s.connect(AC.destination); s.start(); } catch (e) {}
+}
 function table() {
   const MR = {pause: 'callo', resume: 'escucho', undo: 'deshecho'};
   const rows = PHR.map(p => {
-    if (p.meta) return ['meta', 0, '', sndPath(CAT.respuestas[MR[p.meta]]), p.meta, 0];
-    if (p.chat) return ['chat', 0, '', sndPath(CAT.respuestas[p.chat]), '', 0];
+    if (p.meta) return ['meta', 0, '', sndPath(CAT.respuestas[MR[p.meta]]), p.meta, 0, ''];
+    if (p.chat) return ['chat', 0, '', sndPath(CAT.respuestas[p.chat]), '', 0, ''];
     const c = cmdById(p.id);
-    return ['cmd', (c && c.min) || 0, stepsOf(c), sndPath(c && (c.r || CAT.respuestas.hecho)), '', c && !c.s && howOf(c) === 'tap' ? 1 : 0];
+    return ['cmd', (c && c.min) || 0, stepsOf(c), sndPath(c && (c.r || CAT.respuestas.hecho)), '', c && !c.s && howOf(c) === 'tap' ? 1 : 0, numOf(c)];
   });
   rows.push(['SND', 'sintecla', sndPath(CAT.respuestas.sintecla)], ['SND', 'noentiendo', sndPath(CAT.respuestas.noentiendo)]);
   const txt = rows.map(r => r.map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
@@ -268,10 +304,16 @@ async function writeVoices() {
     if (await exists(dir + SEP() + f)) continue;
     await Neutralino.filesystem.writeBinaryFile(dir + SEP() + f, await (await fetch('copiloto/voz/' + f)).arrayBuffer()); n++;
   }
+  try { await Neutralino.filesystem.createDirectory(dir + SEP() + 'naves'); } catch (e) {}
+  for (const f of new Set(Object.values(NAVES))) {
+    const dst = dir + SEP() + 'naves' + SEP() + f;
+    if (await exists(dst)) continue;
+    await Neutralino.filesystem.writeBinaryFile(dst, await (await fetch('copiloto/voz/naves/' + f)).arrayBuffer()); n++;
+  }
   VOZDIR = dir; dbg('Voces en ' + dir + (n ? ' (' + n + ' copiadas)' : ''));
 }
 let jsSound = false;
-function heardHelper(p, conf, res) {
+function heardHelper(p, conf, res, num) {
   if (!p) return;
   const c = p.id && cmdById(p.id);
   const ST_RES = {run: 'ok', chat: 'charla', nokey: 'sintecla', paused: 'pausa'};
@@ -280,7 +322,7 @@ function heardHelper(p, conf, res) {
   if (res === 'noundo' || p.meta) return;
   const need = Math.max(ST.conf, (c && c.min) || 0);
   const st = ST_RES[res] || (need > ST.conf && conf < need ? 'peligrosa' : 'baja');
-  logE({f: p.f, id: p.id, conf, st});
+  logE({f: p.f + (num ? ' (' + num + ')' : ''), id: p.id, conf, st});
   if (jsSound && (res === 'run' || res === 'chat')) play(p.chat ? CAT.respuestas[p.chat] : c && c.r);
   if (res === 'run') lastRun = {id: p.id, how: c && howOf(c), t: Date.now()};
 }
@@ -373,6 +415,8 @@ function render() {
       <button class="btn" id="copVoz" aria-pressed="${!!ST.voz}">${ST.voz ? 'Voz: sí' : 'Voz: no'}</button></div>
     <label style="margin-top:12px">Seguridad al reconocer: <b id="copConfV">${Math.round(ST.conf * 100)} %</b>
       <input type="range" id="copConf" min="0.3" max="0.9" step="0.05" value="${ST.conf}" style="width:100%"></label>
+    ${app ? `<label style="margin-bottom:8px">Reconocimiento de voz <select id="copMotor"><option value="vosk" ${ST.motor !== 'windows' ? 'selected' : ''}>Mejorado, sin conexión (Vosk) ${voskOk ? '· activo' : ''}</option><option value="windows" ${ST.motor === 'windows' ? 'selected' : ''}>El de Windows (menos preciso)</option></select></label>` : ''}
+    <label class="ck"><input type="checkbox" id="copSaludo" ${ST.saludo ? 'checked' : ''}> Saludarme al subir a una nave («Bienvenido a la Constellation»)</label>
     <label class="ck"><input type="checkbox" id="copFiltro" ${ST.filtro ? 'checked' : ''}> Filtro de charla: ignora lo que no suene a orden</label>
     <label class="ck"><input type="checkbox" id="copWake" ${ST.wake ? 'checked' : ''}> Solo obedecer si empiezo por «copiloto» («copiloto, tren de aterrizaje»)</label>
     <p class="note">Más alto: se equivoca menos pero a veces no te hace caso. Di «eso no» para deshacer la última orden y «deja de escuchar» o «copiloto escucha» para pausar.</p>
@@ -424,7 +468,7 @@ function editor(c) {
 }
 function renderLog() {
   const el = $c('#copLog'); if (!el) return;
-  const ST_TXT = {libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
+  const ST_TXT = {nave: '<span class="ok">bienvenida</span>', libre: '<span class="note">charla, ignorada</span>', charla: '<span class="ok">charla</span>', peligrosa: '<span class="warn">no segura (orden delicada)</span>', rechazada: '<span class="warn">no entendida</span>', ok: '<span class="ok">hecho</span>', baja: '<span class="warn">no segura</span>', pausa: 'en pausa', mal: '<span class="bad">deshecha</span>', sintecla: '<span class="warn">sin tecla</span>', corregida: '<span class="ok">corregida</span>'};
   el.innerHTML = ST.log.length ? ST.log.slice(0, 12).map((e, i) => `<div class="lg"><small>${new Date(e.t).toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'})}</small>
     <div>«${esc(e.f)}» <small>${Math.round(e.conf * 100)} % · ${ST_TXT[e.st] || ''}</small></div><button class="btn" data-fix="${i}">Corregir</button></div>`).join('') : '<p class="empty">Todavía nada.</p>';
 }
@@ -540,6 +584,8 @@ function bindUI() {
   });
   root.addEventListener('change', async e => {
     if (e.target.id === 'copFiltro' || e.target.id === 'copWake') { ST[e.target.id === 'copFiltro' ? 'filtro' : 'wake'] = e.target.checked ? 1 : 0; save(); if (helper) startListen(); render(); return; }
+    if (e.target.id === 'copMotor') { ST.motor = e.target.value; save(); if (helper) { send('VOSK ' + (ST.motor === 'windows' ? 'off' : VOSK_URL)); if (ST.motor === 'windows') voskOk = false; startListen(); } render(); return; }
+    if (e.target.id === 'copSaludo') { ST.saludo = e.target.checked ? 1 : 0; save(); sendShips(); render(); return; }
     if (e.target.id === 'copMic') { ST.mic = e.target.value; save(); maxLvl = 0; if (helper) { listening = false; startListen(); setStatus('Cambiando de micrófono…', 'note'); } return; }
     if (e.target.id === 'copCanal') { ST.canal = e.target.value; ST.amPath = ''; save(); amMtime = 0; await readGame(false); render(); }
     else if (e.target.id === 'copFile' && e.target.files[0]) {

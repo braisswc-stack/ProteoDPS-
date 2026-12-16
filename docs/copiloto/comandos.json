@@ -13,7 +13,18 @@
   "saludo": "Hola. ¿Qué quieres ahora?",
   "gracias": "De nada. Supongo.",
   "ahi": "Siempre. Por desgracia.",
-  "charla": "Eso no es una orden."
+  "charla": "Eso no es una orden.",
+  "como": "Operativa al cien por cien. Tú, no tanto.",
+  "quien": "Soy tu copiloto. Alguien tiene que pensar en esta nave.",
+  "bien": "Lo sé. No hace falta que lo digas.",
+  "chiste": "Tu forma de aterrizar. Ese es el chiste.",
+  "insulto": "Anotado. Y olvidado.",
+  "adios": "Por fin. Apagando paciencia.",
+  "ayuda": "Luces, tren, energía, escudos, pantallas, armas. Pídelo claro y lo hago.",
+  "quiero": "Error. Emoción no encontrada.",
+  "vamos": "Yo ya estaba lista. Tú eras el que tardaba.",
+  "aburrido": "Pues pilota. O mina algo.",
+  "bordo": "Bienvenido a bordo."
  },
  "comandos": [
   {
@@ -24,7 +35,13 @@
     "prepara la nave",
     "arranca la nave",
     "listos para volar",
-    "sistemas en línea"
+    "sistemas en línea",
+    "encender nave",
+    "enciende nave",
+    "encender la nave",
+    "arrancar la nave",
+    "arranca nave",
+    "enciende los sistemas"
    ],
    "a": "v_flightready",
    "r": "Sistemas en línea. No me hagas esperar."
@@ -35,7 +52,14 @@
    "f": [
     "energía",
     "alterna la energía",
-    "corta la energía"
+    "corta la energía",
+    "enciende energía",
+    "encender energía",
+    "enciende la energía",
+    "encender la energía",
+    "apaga la energía",
+    "apagar la energía",
+    "energía de la nave"
    ],
    "a": "v_power_toggle",
    "r": "Energía.",
@@ -310,7 +334,10 @@
    "f": [
     "cardán",
     "bloquea el cardán",
-    "gimbal"
+    "gimbal",
+    "fija las armas",
+    "modo fijo",
+    "bloqueo de cardán"
    ],
    "a": "v_weapon_gimbals_state_toggle",
    "r": "Cardán."
@@ -445,30 +472,45 @@
    "c": "Pantallas",
    "f": [
     "energía a las armas",
-    "más energía a las armas"
+    "más energía a las armas",
+    "añade puntos de energía a las armas",
+    "pon puntos de energía en las armas",
+    "sube la energía de las armas",
+    "añade energía a las armas"
    ],
    "a": "v_engineering_assignment_weapons_increase",
-   "r": "Energía a armas."
+   "r": "Energía a armas.",
+   "n": "rep"
   },
   {
    "id": "e_motores",
    "c": "Pantallas",
    "f": [
     "energía a los motores",
-    "más energía a los motores"
+    "más energía a los motores",
+    "añade puntos de energía a los motores",
+    "pon puntos de energía en los motores",
+    "sube la energía de los motores",
+    "añade energía a los motores"
    ],
    "a": "v_engineering_assignment_engine_increase",
-   "r": "Energía a motores."
+   "r": "Energía a motores.",
+   "n": "rep"
   },
   {
    "id": "e_escudos",
    "c": "Pantallas",
    "f": [
     "energía a los escudos",
-    "más energía a los escudos"
+    "más energía a los escudos",
+    "añade puntos de energía a los escudos",
+    "pon puntos de energía en los escudos",
+    "sube la energía de los escudos",
+    "añade energía a los escudos"
    ],
    "a": "v_engineering_assignment_shields_increase",
-   "r": "Energía a escudos."
+   "r": "Energía a escudos.",
+   "n": "rep"
   },
   {
    "id": "e_armas_max",
@@ -713,6 +755,184 @@
     "luces"
    ],
    "r": "Todo listo. Despega de una vez."
+  },
+  {
+   "id": "e_armas_menos",
+   "c": "Energía",
+   "f": [
+    "quita energía a las armas",
+    "quita puntos de energía a las armas",
+    "baja la energía de las armas",
+    "menos energía a las armas"
+   ],
+   "a": "v_engineering_assignment_weapons_decrease",
+   "n": "rep",
+   "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "e_motores_menos",
+   "c": "Energía",
+   "f": [
+    "quita energía a los motores",
+    "quita puntos de energía a los motores",
+    "baja la energía de los motores",
+    "menos energía a los motores"
+   ],
+   "a": "v_engineering_assignment_engine_decrease",
+   "n": "rep",
+   "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "e_escudos_menos",
+   "c": "Energía",
+   "f": [
+    "quita energía a los escudos",
+    "quita puntos de energía a los escudos",
+    "baja la energía de los escudos",
+    "menos energía a los escudos"
+   ],
+   "a": "v_engineering_assignment_shields_decrease",
+   "n": "rep",
+   "r": "Menos energía. Tú sabrás."
+  },
+  {
+   "id": "enfriadores_mas",
+   "c": "Energía",
+   "f": [
+    "energía a los enfriadores",
+    "más enfriadores",
+    "añade puntos de energía a los enfriadores",
+    "sube los enfriadores",
+    "sube la refrigeración"
+   ],
+   "a": "v_cooler_throttle_up",
+   "n": "rep",
+   "r": "Enfriadores."
+  },
+  {
+   "id": "enfriadores_menos",
+   "c": "Energía",
+   "f": [
+    "quita energía a los enfriadores",
+    "menos enfriadores",
+    "baja los enfriadores",
+    "baja la refrigeración"
+   ],
+   "a": "v_cooler_throttle_down",
+   "n": "rep",
+   "r": "Enfriadores."
+  },
+  {
+   "id": "pantalla_n",
+   "c": "Pantallas",
+   "f": [
+    "pantalla",
+    "selecciona la pantalla",
+    "pantalla número"
+   ],
+   "a": "",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Pantalla."
+  },
+  {
+   "id": "mfd_comms",
+   "c": "Pantallas",
+   "f": [
+    "pantalla de comunicaciones",
+    "pon comunicaciones en la pantalla",
+    "administración de comunicaciones",
+    "comunicaciones"
+   ],
+   "a": "v_mfd_select_view_comms_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Comunicaciones."
+  },
+  {
+   "id": "mfd_energia",
+   "c": "Pantallas",
+   "f": [
+    "red de recursos",
+    "pantalla de energía",
+    "administración de energía",
+    "gestión de energía",
+    "pon la energía en la pantalla"
+   ],
+   "a": "v_mfd_select_view_resource_network_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Red de energía."
+  },
+  {
+   "id": "mfd_diag",
+   "c": "Pantallas",
+   "f": [
+    "diagnóstico",
+    "pantalla de diagnóstico",
+    "pon el diagnóstico en la pantalla"
+   ],
+   "a": "v_mfd_select_view_diagnostics_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Diagnóstico."
+  },
+  {
+   "id": "mfd_escaner",
+   "c": "Pantallas",
+   "f": [
+    "pantalla de escáner",
+    "pon el escáner en la pantalla",
+    "pantalla de escaneo"
+   ],
+   "a": "v_mfd_select_view_scanning_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Escáner."
+  },
+  {
+   "id": "mfd_estado",
+   "c": "Pantallas",
+   "f": [
+    "estado de la nave",
+    "pantalla de estado",
+    "pon el estado en la pantalla",
+    "daños de la nave"
+   ],
+   "a": "v_mfd_select_view_self_status_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Estado de la nave."
+  },
+  {
+   "id": "mfd_objetivo",
+   "c": "Pantallas",
+   "f": [
+    "estado del objetivo",
+    "pantalla del objetivo",
+    "pon el objetivo en la pantalla"
+   ],
+   "a": "v_mfd_select_view_target_status_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Objetivo."
+  },
+  {
+   "id": "mfd_config",
+   "c": "Pantallas",
+   "f": [
+    "configuración de la nave",
+    "pantalla de configuración",
+    "pon la configuración en la pantalla"
+   ],
+   "a": "v_mfd_select_view_configuration_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Configuración."
+  },
+  {
+   "id": "mfd_vuelo",
+   "c": "Pantallas",
+   "f": [
+    "control de vuelo",
+    "pantalla de vuelo",
+    "pon el control de vuelo en la pantalla"
+   ],
+   "a": "v_mfd_select_view_ifcs_short",
+   "sel": "v_mfd_soft_select_mfd_{n}_short",
+   "r": "Control de vuelo."
   }
  ],
  "charla": [
@@ -722,8 +942,11 @@
     "hola copiloto",
     "buenas",
     "buenos días",
+    "buenas tardes",
     "buenas noches",
-    "qué tal"
+    "qué tal",
+    "hola qué tal",
+    "qué pasa copiloto"
    ],
    "r": "saludo"
   },
@@ -731,7 +954,7 @@
    "f": [
     "gracias",
     "gracias copiloto",
-    "muy bien"
+    "muchas gracias"
    ],
    "r": "gracias"
   },
@@ -739,9 +962,94 @@
    "f": [
     "estás ahí",
     "me oyes",
+    "me escuchas",
     "copiloto"
    ],
    "r": "ahi"
+  },
+  {
+   "f": [
+    "cómo estás",
+    "qué tal estás",
+    "cómo te encuentras",
+    "cómo va todo"
+   ],
+   "r": "como"
+  },
+  {
+   "f": [
+    "quién eres",
+    "cómo te llamas",
+    "qué eres"
+   ],
+   "r": "quien"
+  },
+  {
+   "f": [
+    "buen trabajo",
+    "bien hecho",
+    "eres la mejor",
+    "muy bien"
+   ],
+   "r": "bien"
+  },
+  {
+   "f": [
+    "cuéntame un chiste",
+    "dime algo gracioso",
+    "hazme reír"
+   ],
+   "r": "chiste"
+  },
+  {
+   "f": [
+    "eres tonta",
+    "eres inútil",
+    "qué inútil eres"
+   ],
+   "r": "insulto"
+  },
+  {
+   "f": [
+    "adiós",
+    "hasta luego",
+    "me marcho",
+    "nos vemos",
+    "adiós copiloto"
+   ],
+   "r": "adios"
+  },
+  {
+   "f": [
+    "qué puedes hacer",
+    "qué sabes hacer",
+    "ayuda copiloto"
+   ],
+   "r": "ayuda"
+  },
+  {
+   "f": [
+    "te quiero",
+    "me gustas",
+    "te echo de menos"
+   ],
+   "r": "quiero"
+  },
+  {
+   "f": [
+    "vamos allá",
+    "a por ellos",
+    "estamos listos"
+   ],
+   "r": "vamos"
+  },
+  {
+   "f": [
+    "estoy aburrido",
+    "me aburro",
+    "qué aburrimiento"
+   ],
+   "r": "aburrido"
   }
  ]
 }

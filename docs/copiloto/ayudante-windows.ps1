@@ -5,7 +5,9 @@
 #   KEY <pasos>                                        -> pulsa teclas: kd:sc:ext, ku:sc:ext, md:1|2|3, mu:1|2|3, w:ms
 #   QUIT
 # Responde: READY, LISTENING <cultura>, NORECOG <instalados>, HEARD <confianza> <indice>, DONE, ERR <texto>
-# Solo usa el reconocimiento de voz de Windows (System.Speech) y SendInput. No lee nada del juego.
+# Reconoce con Vosk (sin conexion; se descarga la primera vez) o, si no hay, con el de Windows (System.Speech).
+# Pulsa con SendInput. Del juego solo lee Game.log (para saludar al subir a una nave); nunca su memoria.
+#   VOSK <url>|off, SHIPS <base64 clase\tmp3>, LOGWATCH <ruta de Game.log>, TABLE, CONF, PAUSED, DEVICES
 $ErrorActionPreference = 'Stop'
 $src = @'
 using System;
@@ -18,6 +20,9 @@ using System.Threading;
 using System.IO;
 using System.Text;
 using System.Collections.Concurrent;
+using System.Net;
+using System.IO.Compression;
+using System.Text.RegularExpressions;
 
 // Captura de un microfono concreto con WinMM (waveIn), para no depender del predeterminado de Windows.
 public class MicStream : Stream {
@@ -101,6 +106,74 @@ public class MicStream : Stream {
     public override void Write(byte[] b, int o, int c) { }
 }
 
+
+// Motor de voz Vosk (sin conexion, mucho mas preciso que el de Windows). Se descarga la primera vez.
+public static class Vosk {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool SetDllDirectory(string p);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibrary(string p);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern void vosk_set_log_level(int l);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_model_new(byte[] path);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern int vosk_model_find_word(IntPtr m, byte[] w);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_recognizer_new(IntPtr m, float sr);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_recognizer_new_grm(IntPtr m, float sr, byte[] g);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern int vosk_recognizer_accept_waveform(IntPtr r, byte[] d, int n);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_recognizer_result(IntPtr r);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_recognizer_partial_result(IntPtr r);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern IntPtr vosk_recognizer_final_result(IntPtr r);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern void vosk_recognizer_reset(IntPtr r);
+    [DllImport("libvosk.dll", CallingConvention = CallingConvention.Cdecl)] public static extern void vosk_recognizer_free(IntPtr r);
+    public static IntPtr model = IntPtr.Zero;
+    public static string Dir() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ProteoDPS\\vosk"); }
+    public static byte[] U(string s) { return Encoding.UTF8.GetBytes(s + "\0"); }
+    public static string S(IntPtr p) {
+        if (p == IntPtr.Zero) return "";
+        int n = 0; while (Marshal.ReadByte(p, n) != 0) n++;
+        byte[] b = new byte[n]; Marshal.Copy(p, b, 0, n); return Encoding.UTF8.GetString(b);
+    }
+    // Texto de un resultado JSON de Vosk: {"text" : "..."} o {"partial" : "..."}
+    public static string Txt(IntPtr p) {
+        Match m = Regex.Match(S(p), "\"(?:text|partial)\"\\s*:\\s*\"([^\"]*)\"");
+        return m.Success ? m.Groups[1].Value.Trim() : "";
+    }
+    static bool Ready(string d) { return File.Exists(Path.Combine(d, "libvosk.dll")) && Directory.Exists(Path.Combine(d, "modelo\\am")); }
+    static volatile bool busy;
+    // VOSK <url base>: carga el motor; si falta, lo descarga en segundo plano (unos 55 MB, solo la primera vez)
+    public static void Start(string baseUrl) {
+        Action<string> outp = ProteoCopiloto.Say;
+        if (model != IntPtr.Zero) { outp("VOSK OK"); return; }
+        if (busy) return; busy = true;
+        Thread t = new Thread(delegate () {
+            try {
+                string d = Dir(); Directory.CreateDirectory(d);
+                if (!Ready(d)) {
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    foreach (string z in new string[] { "vosk-win64.zip", "vosk-modelo-es.zip" }) {
+                        outp("VOSK DL " + z);
+                        string tmp = Path.Combine(d, z);
+                        using (WebClient wc = new WebClient()) wc.DownloadFile(baseUrl.TrimEnd('/') + "/" + z, tmp);
+                        string dest = z.StartsWith("vosk-modelo") ? Path.Combine(d, "modelo") : d;
+                        if (dest != d && Directory.Exists(dest)) Directory.Delete(dest, true);
+                        using (ZipArchive a = ZipFile.OpenRead(tmp)) foreach (ZipArchiveEntry e in a.Entries) {
+                            string p = Path.Combine(dest, e.FullName);
+                            if (e.FullName.EndsWith("/")) { Directory.CreateDirectory(p); continue; }
+                            Directory.CreateDirectory(Path.GetDirectoryName(p)); e.ExtractToFile(p, true);
+                        }
+                        File.Delete(tmp);
+                    }
+                }
+                SetDllDirectory(d);
+                if (LoadLibrary(Path.Combine(d, "libvosk.dll")) == IntPtr.Zero) throw new Exception("no carga libvosk.dll (error " + Marshal.GetLastWin32Error() + ")");
+                vosk_set_log_level(-1);
+                IntPtr m = vosk_model_new(U(Path.Combine(d, "modelo")));
+                if (m == IntPtr.Zero) throw new Exception("modelo danado; borra " + d);
+                model = m; outp("VOSK OK");
+            } catch (Exception e) { outp("VOSK FAIL " + e.Message.Replace("\r", " ").Replace("\n", " ")); }
+            busy = false;
+        });
+        t.IsBackground = true; t.Start();
+    }
+}
+
 public static class ProteoCopiloto {
     [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr extra; }
@@ -166,17 +239,30 @@ public static class ProteoCopiloto {
         StartWorkers();
         string[] lines = Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n');
         List<string> ty = new List<string>(), stp = new List<string>(), sn = new List<string>(), me = new List<string>();
-        List<float> mi = new List<float>(); List<bool> tp = new List<bool>();
+        List<float> mi = new List<float>(); List<bool> tp = new List<bool>(); List<string> rp = new List<string>();
         foreach (string l in lines) {
             if (l.Length == 0) continue;
             string[] c = l.Split('\t');
             if (c[0] == "SND") { if (c[1] == "sintecla") sndSinTecla = c[2]; else if (c[1] == "noentiendo") sndNoEntiendo = c[2]; continue; }
-            ty.Add(c[0]); mi.Add(float.Parse(c[1], CultureInfo.InvariantCulture)); stp.Add(c[2]); sn.Add(c[3]); me.Add(c[4]); tp.Add(c[5] == "1");
+            ty.Add(c[0]); mi.Add(float.Parse(c[1], CultureInfo.InvariantCulture)); stp.Add(c[2]); sn.Add(c[3]); me.Add(c[4]); tp.Add(c[5] == "1"); rp.Add(c.Length > 6 ? c[6] : "");
         }
-        tType = ty.ToArray(); tMin = mi.ToArray(); tSteps = stp.ToArray(); tSnd = sn.ToArray(); tMeta = me.ToArray(); tTap = tp.ToArray();
+        tType = ty.ToArray(); tMin = mi.ToArray(); tSteps = stp.ToArray(); tSnd = sn.ToArray(); tMeta = me.ToArray(); tTap = tp.ToArray(); tRep = rp.ToArray();
         return "TABLE " + tType.Length;
     }
-    static void Handle(int n, float c) {
+    // Pasos con numero: "rep" repite la orden n veces (2 puntos de energia); "sel:..." elige antes la pantalla n
+    static string WithNum(int n, int num) {
+        string st = tSteps[n], r = n < tRep.Length ? tRep[n] : "";
+        if (r == "rep" && st.Length > 0) { int k = Math.Max(1, Math.Min(num, 10)); string o = st; for (int i = 1; i < k; i++) o += " w:120 " + st; return o; }
+        if (r.StartsWith("sel:") && num > 0) {
+            string[] sel = r.Substring(4).Split('|');
+            string s0 = num <= sel.Length ? sel[num - 1] : "";
+            if (s0.Length == 0) return st.Length == 0 ? "" : st;
+            return st.Length == 0 ? s0 : s0 + " w:250 " + st;
+        }
+        return st;
+    }
+    static void Handle(int n, float c) { Handle(n, c, 0); }
+    static void Handle(int n, float c, int num) {
         string res = "0";
         if (n < tType.Length) {
             bool ok = c >= Math.Max(minConf, tMin[n]);
@@ -190,11 +276,12 @@ public static class ProteoCopiloto {
                 }
             } else if (ok && !paused && ty == "chat") { Snd(tSnd[n]); res = "chat"; }
             else if (ok && !paused && ty == "cmd") {
-                if (tSteps[n].Length == 0) { Snd(sndSinTecla); res = "nokey"; }
-                else { keyQ.Add(tSteps[n]); Snd(tSnd[n]); res = "run"; if (tTap[n]) { lastTap = tSteps[n]; lastTapT = DateTime.Now; } else lastTap = null; }
+                string stp = WithNum(n, num);
+                if (stp.Length == 0) { Snd(sndSinTecla); res = "nokey"; }
+                else { keyQ.Add(stp); Snd(tSnd[n]); res = "run"; if (tTap[n] && stp == tSteps[n]) { lastTap = tSteps[n]; lastTapT = DateTime.Now; } else lastTap = null; }
             } else if (ok && paused) res = "paused";
         }
-        Out("HEARD " + c.ToString("0.000", CultureInfo.InvariantCulture) + " " + n + " " + res);
+        Out("HEARD " + c.ToString("0.000", CultureInfo.InvariantCulture) + " " + n + " " + res + " " + num);
     }
     // ---- Aviso si el juego va como administrador (Windows bloquea las teclas de un programa normal) ----
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -218,10 +305,254 @@ public static class ProteoCopiloto {
         if (fg != lastFg) { lastFg = fg; Out("FG " + fg); }
     }
 
+    // ================= Escucha con Vosk =================
+    static readonly HashSet<string> STOPW = new HashSet<string>(new string[] { "el", "la", "los", "las", "de", "a", "al", "del", "un", "una", "y", "en", "por", "favor", "me", "mi", "que", "con", "lo", "le", "porfa", "venga", "oye", "ya" });
+    static readonly Dictionary<string, int> NUM = new Dictionary<string, int>();
+    static ProteoCopiloto() {
+        string[] a = { "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez" };
+        string[] o = { "primera", "segunda", "tercera", "cuarta", "quinta", "sexta", "septima", "octava", "novena", "decima" };
+        for (int i = 0; i < 10; i++) { NUM[a[i]] = i + 1; NUM[o[i]] = i + 1; NUM[(i + 1).ToString()] = i + 1; }
+        NUM["primero"] = 1; NUM["segundo"] = 2; NUM["tercero"] = 3; NUM["cuarto"] = 4; NUM["quinto"] = 5;
+    }
+    public static string Norm(string s) {
+        string d = (s ?? "").ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        StringBuilder b = new StringBuilder();
+        foreach (char c in d) {
+            UnicodeCategory k = CharUnicodeInfo.GetUnicodeCategory(c);
+            if (k == UnicodeCategory.NonSpacingMark) continue;
+            b.Append(char.IsLetterOrDigit(c) ? c : ' ');
+        }
+        return Regex.Replace(b.ToString(), "\\s+", " ").Trim();
+    }
+    static int Lev(string a, string b) {
+        int[] d = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) d[j] = j;
+        for (int i = 1; i <= a.Length; i++) {
+            int p = d[0]; d[0] = i;
+            for (int j = 1; j <= b.Length; j++) { int t = d[j]; d[j] = Math.Min(Math.Min(d[j] + 1, d[j - 1] + 1), p + (a[i - 1] == b[j - 1] ? 0 : 1)); p = t; }
+        }
+        return d[b.Length];
+    }
+    // Dos palabras "son la misma" si coinciden, si solo cambia una letra o si una es la raiz de la otra (comunicacion / comunicaciones)
+    static bool WM(string a, string b) {
+        if (a == b) return true;
+        int m = Math.Min(a.Length, b.Length);
+        if (m >= 5 && Lev(a, b) <= 1) return true;
+        if (m >= 6 && (a.StartsWith(b.Substring(0, m)) && b.StartsWith(a.Substring(0, m)))) return Math.Abs(a.Length - b.Length) <= 3;
+        return false;
+    }
+    static HashSet<string>[] vSet; static string[] vNorm; static bool[] vWake; static IntPtr recF = IntPtr.Zero, recG = IntPtr.Zero;
+    static Thread vth; static volatile bool vrun;
+    static string[] tRep = new string[0];
+    static HashSet<string> Words(string norm, bool dropNum) {
+        HashSet<string> h = new HashSet<string>();
+        foreach (string w in norm.Split(' ')) if (w.Length > 0 && !STOPW.Contains(w) && !(dropNum && NUM.ContainsKey(w))) h.Add(w);
+        return h;
+    }
+    static bool HasNumCmd(int i) { return i < tRep.Length && tRep[i].Length > 0; }
+    // Puntua lo oido contra la frase i: palabras de la frase oidas, penalizando palabras de mas
+    static float Score(int i, HashSet<string> said, HashSet<string> saidNoNum) {
+        HashSet<string> s = HasNumCmd(i) ? saidNoNum : said; HashSet<string> f = vSet[i];
+        if (f.Count == 0 || s.Count == 0) return 0;
+        int hit = 0; foreach (string w in f) foreach (string x in s) if (WM(w, x)) { hit++; break; }
+        int extra = 0; foreach (string x in s) { bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
+        return hit / (f.Count + 0.5f * extra);
+    }
+    static HashSet<string> allW = new HashSet<string>();
+    // Junta palabras partidas por el reconocedor ("enfria dores" -> "enfriadores") si asi forman una palabra de las ordenes
+    static string Join(string norm) {
+        string[] w = norm.Split(' '); List<string> o = new List<string>();
+        for (int i = 0; i < w.Length; i++) {
+            if (i + 1 < w.Length && !allW.Contains(w[i]) && !allW.Contains(w[i + 1])) {
+                string j = w[i] + w[i + 1]; bool hit = false;
+                foreach (string a in allW) if (a.Length >= 6 && WM(a, j)) { hit = true; break; }
+                if (hit) { o.Add(j); i++; continue; }
+            }
+            o.Add(w[i]);
+        }
+        return string.Join(" ", o.ToArray());
+    }
+    static int Number(string norm) { foreach (string w in norm.Split(' ')) { int n; if (NUM.TryGetValue(w, out n)) return n; } return 0; }
+    static int Best(string norm, out float best) {
+        HashSet<string> said = Words(norm, false), saidNo = Words(norm, true);
+        bool wake = (" " + norm + " ").Contains(" copiloto ");
+        best = 0; int bi = -1;
+        for (int i = 0; i < vSet.Length; i++) {
+            if (vWake[i] && !wake) continue;
+            if (i < tRep.Length && tRep[i].StartsWith("sel") && tSteps[i].Length == 0 && Number(norm) == 0) continue; // "pantalla" sin numero
+            float sc = Score(i, said, saidNo);
+            if (sc > best || (sc == best && bi >= 0 && vSet[i].Count > vSet[bi].Count)) { best = sc; bi = i; }
+        }
+        return bi;
+    }
+    // Puede actuar ya (sin esperar al silencio)? Solo si ninguna otra orden contiene estas palabras y mas (energia / energia a las armas)
+    static bool[] vEarly;
+    static void BuildEarly() {
+        vEarly = new bool[vSet.Length];
+        for (int i = 0; i < vSet.Length; i++) {
+            bool ok = vSet[i].Count > 0 && !HasNumCmd(i);
+            for (int j = 0; j < vSet.Length && ok; j++) if (j != i && vSet[j].Count > vSet[i].Count && vSet[j].IsSupersetOf(vSet[i])) ok = false;
+            vEarly[i] = ok;
+        }
+    }
+    static float Thr(int i) { return Math.Max(0.6f, Math.Max(minConf, i < tMin.Length ? tMin[i] : 0)); }
+    static void Decide(string free, string gram, bool early) {
+        string nt = Join(Norm(free)); int num = Number(nt);
+        Out("VTXT " + (early ? "1 " : "0 ") + Convert.ToBase64String(Encoding.UTF8.GetBytes(free)) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(gram)));
+        float sc = 0; int i = -1; if (nt.Length > 0) i = Best(nt, out sc);
+        if (i >= 0 && sc >= Thr(i)) { Handle(i, sc, num); return; }
+        // Palabras sueltas ("frena", "recarga"): la gramatica cerrada acierta mas; solo si suena parecido a lo oido en libre
+        string ng = Norm(gram.Replace("[unk]", " "));
+        if (ng.Length > 0 && !gram.Contains("[unk]")) {
+            for (int j = 0; j < vNorm.Length; j++) {
+                if (vNorm[j] != ng || (vWake[j] && !nt.Contains("copiloto"))) continue;
+                if (Lev(nt, ng) <= Math.Max(2, ng.Length / 3)) { Handle(j, 0.75f, num); return; }
+            }
+        }
+        if (nt.Length > 0) {
+            Out("FREE " + sc.ToString("0.000", CultureInfo.InvariantCulture) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(free)));
+            if ((" " + nt + " ").Contains(" copiloto ") && !paused) Snd(sndNoEntiendo);
+        }
+    }
+    static string Esc(string w) { return w.Replace("\\", "").Replace("\"", ""); }
+    public static void PrepareVosk(string[] phrases) {
+        int n = phrases.Length;
+        vSet = new HashSet<string>[n]; vNorm = new string[n]; vWake = new bool[n];
+        HashSet<string> vocab = new HashSet<string>();
+        for (int i = 0; i < n; i++) {
+            string p = phrases[i].ToLowerInvariant().Trim();
+            vNorm[i] = Norm(p); vSet[i] = Words(vNorm[i], false);
+            vWake[i] = i < tType.Length && tType[i] == "cmd" && vNorm[i].StartsWith("copiloto ");
+            foreach (string w in Regex.Split(p, "[^\\p{L}\\p{N}]+")) if (w.Length > 0 && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
+        }
+        foreach (string w in NUM.Keys) if (!char.IsDigit(w[0]) && Vosk.vosk_model_find_word(Vosk.model, Vosk.U(w)) >= 0) vocab.Add(w);
+        BuildEarly();
+        StringBuilder g = new StringBuilder("[");
+        foreach (string w in vocab) g.Append('"').Append(Esc(w)).Append("\",");
+        g.Append("\"[unk]\"]");
+        recF = Vosk.vosk_recognizer_new(Vosk.model, 16000f);
+        recG = Vosk.vosk_recognizer_new_grm(Vosk.model, 16000f, Vosk.U(g.ToString()));
+        allW = new HashSet<string>(); foreach (HashSet<string> h in vSet) allW.UnionWith(h);
+        vLastG = null; vLastP = ""; vDone = null; vSame = 0;
+    }
+    static string vLastG, vLastP = "", vDone; static int vSame;
+    // Orden exacta (todas sus palabras, ninguna de mas, sin aproximar): la unica que se ejecuta sin esperar al silencio
+    static int Exact(string norm) {
+        HashSet<string> said = Words(norm, false);
+        if (said.Count == 0) return -1;
+        for (int i = 0; i < vSet.Length; i++)
+            if (i < tType.Length && tType[i] == "cmd" && vEarly[i] && vSet[i].SetEquals(said) && !(vWake[i] && !said.Contains("copiloto"))) return i;
+        return -1;
+    }
+    public static void Feed(byte[] buf, int got) {
+        double sum = 0; for (int k = 0; k + 1 < got; k += 2) { short v = (short)(buf[k] | (buf[k + 1] << 8)); sum += (double)v * v; }
+        if ((DateTime.Now - lastLevel).TotalMilliseconds >= 150) { lastLevel = DateTime.Now; Out("LEVEL " + Math.Min(100, (int)(Math.Sqrt(sum / Math.Max(1, got / 2)) / 32768.0 * 400))); }
+        if (Vosk.vosk_recognizer_accept_waveform(recG, buf, got) == 1) vLastG = Vosk.Txt(Vosk.vosk_recognizer_result(recG));
+        if (Vosk.vosk_recognizer_accept_waveform(recF, buf, got) == 1) {
+            string t = Vosk.Txt(Vosk.vosk_recognizer_result(recF));
+            string gg = vLastG ?? Vosk.Txt(Vosk.vosk_recognizer_final_result(recG)); vLastG = null;
+            if (vDone == null) Decide(t, gg, false);
+            vDone = null; vLastP = "";
+        } else {
+            // Respuesta inmediata: si lo dicho ya es una orden completa y lleva estable 100 ms, se ejecuta sin esperar al silencio
+            string p = Vosk.Txt(Vosk.vosk_recognizer_partial_result(recF));
+            vSame = (p.Length > 0 && p == vLastP) ? vSame + 1 : 0;
+            if (vDone == null && vSame >= 2) {
+                int i = Exact(Norm(p));
+                if (i >= 0 && 1f >= Thr(i)) { vDone = p; Decide(p, "", true); }
+            }
+            vLastP = p;
+        }
+    }
+    public static string ListenVosk(int device, string[] phrases) {
+        Stop();
+        PrepareVosk(phrases);
+        mic = new MicStream(device);
+        vrun = true;
+        MicStream m = mic;
+        vth = new Thread(delegate () {
+            byte[] buf = new byte[3200];
+            try {
+                while (vrun) {
+                    int got = m.Read(buf, 0, buf.Length);
+                    if (got <= 0 || !vrun) break;
+                    Feed(buf, got);
+                }
+            } catch (Exception e) { Out("ERR vosk " + e.Message); }
+        });
+        vth.IsBackground = true; vth.Start();
+        return "LISTENING es-vosk " + phrases.Length + " " + device + " vosk";
+    }
+    static void StopVosk() {
+        vrun = false;
+        if (mic != null) { try { mic.Dispose(); } catch { } mic = null; }
+        if (vth != null) { try { vth.Join(1500); } catch { } vth = null; }
+        if (recF != IntPtr.Zero) { Vosk.vosk_recognizer_free(recF); recF = IntPtr.Zero; }
+        if (recG != IntPtr.Zero) { Vosk.vosk_recognizer_free(recG); recG = IntPtr.Zero; }
+    }
+
+    // ================= Bienvenida al subir a una nave (lee Game.log; nunca la memoria del juego) =================
+    static Dictionary<string, string> ships = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    static string shipDefault = "", logPath = "", lastShip = ""; static DateTime lastShipT = DateTime.MinValue; static Thread lth;
+    public static string SetShips(string b64) {
+        Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string l in Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n')) {
+            string[] c = l.Split('\t'); if (c.Length < 2) continue;
+            if (c[0] == "*") shipDefault = c[1]; else d[c[0]] = c[1];
+        }
+        ships = d; return "SHIPS " + d.Count;
+    }
+    public static string ShipClip(string cls) {
+        string c = Regex.Replace(cls, "_\\d+$", ""), best = null; int bl = 0;
+        string f; if (ships.TryGetValue(c, out f)) return f;
+        foreach (KeyValuePair<string, string> kv in ships)
+            if (c.StartsWith(kv.Key + "_", StringComparison.OrdinalIgnoreCase) && kv.Key.Length > bl) { best = kv.Value; bl = kv.Key.Length; }
+        return best ?? shipDefault;
+    }
+    public static void ShipLine(string line) {
+        if (line.IndexOf("control token for", StringComparison.Ordinal) < 0 || line.IndexOf("releas", StringComparison.OrdinalIgnoreCase) >= 0) return;
+        Match m = Regex.Match(line, "control token for '([A-Za-z0-9_\\-]+)'");
+        if (!m.Success) return;
+        string cls = Regex.Replace(m.Groups[1].Value, "_\\d+$", "");
+        if (cls == lastShip && (DateTime.Now - lastShipT).TotalMinutes < 15) return;
+        lastShip = cls; lastShipT = DateTime.Now;
+        string clip = ShipClip(cls);
+        Out("SHIP " + cls);
+        if (!paused && clip.Length > 0) Snd(clip);
+    }
+    public static string WatchLog(string path) {
+        logPath = path;
+        if (lth != null) return "LOGWATCH " + path;
+        lth = new Thread(delegate () {
+            long posn = -1; string cur = null;
+            while (true) {
+                try {
+                    string p = logPath;
+                    if (p != cur) { cur = p; posn = -1; }
+                    if (File.Exists(p)) {
+                        using (FileStream fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                            if (posn < 0) posn = fs.Length; else if (fs.Length < posn) posn = 0; // solo lo nuevo; si el juego rehace el archivo, desde el principio
+                            if (fs.Length > posn) {
+                                fs.Seek(posn, SeekOrigin.Begin);
+                                byte[] b = new byte[Math.Min(fs.Length - posn, 4 << 20)];
+                                int r = fs.Read(b, 0, b.Length); posn += r;
+                                foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) ShipLine(l);
+                            }
+                        }
+                    } else posn = 0;
+                } catch { }
+                Thread.Sleep(1000);
+            }
+        });
+        lth.IsBackground = true; lth.Start();
+        return "LOGWATCH " + path;
+    }
+
     static SpeechRecognitionEngine eng;
     static Dictionary<string, int> idx;
     static DateTime lastLevel = DateTime.MinValue;
     static readonly object outLock = new object();
+    public static void Say(string s) { Out(s); }
     static void Out(string s) { lock (outLock) { Console.Out.WriteLine(s); Console.Out.Flush(); } }
     public static string Installed() {
         List<string> l = new List<string>();
@@ -232,6 +563,7 @@ public static class ProteoCopiloto {
     public static string Devices() { return "DEVICES " + MicStream.List(); }
     public static string Listen(string culture, int device, string[] phrases) { return Listen(culture, device, phrases, true); }
     public static string Listen(string culture, int device, string[] phrases, bool freeSpeech) {
+        if (Vosk.model != IntPtr.Zero && useVosk) return ListenVosk(device, phrases);
         Stop();
         RecognizerInfo ri = null;
         foreach (RecognizerInfo r in SpeechRecognitionEngine.InstalledRecognizers()) {
@@ -243,6 +575,8 @@ public static class ProteoCopiloto {
         List<string> uniq = new List<string>();
         for (int i = 0; i < phrases.Length; i++) if (!idx.ContainsKey(phrases[i])) { idx[phrases[i]] = i; uniq.Add(phrases[i]); }
         eng = new SpeechRecognitionEngine(ri);
+        // Respuesta rapida: no esperar tanto silencio para dar la frase por terminada
+        try { eng.EndSilenceTimeout = TimeSpan.FromMilliseconds(250); eng.EndSilenceTimeoutAmbiguous = TimeSpan.FromMilliseconds(450); eng.BabbleTimeout = TimeSpan.FromSeconds(4); } catch { }
         GrammarBuilder gb = new GrammarBuilder(new Choices(uniq.ToArray()));
         gb.Culture = ri.Culture;
         Grammar g = new Grammar(gb); g.Name = "ordenes"; g.Priority = 1;
@@ -282,7 +616,9 @@ public static class ProteoCopiloto {
         eng.RecognizeAsync(RecognizeMode.Multiple);
         return "LISTENING " + ri.Culture.Name + " " + uniq.Count + " " + device + " " + dict;
     }
+    public static bool useVosk = true;
     public static void Stop() {
+        StopVosk();
         if (eng == null) { if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } return; }
         try { eng.RecognizeAsyncCancel(); } catch { }
         if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } // el microfono deja de dar audio: el motor termina
@@ -292,7 +628,7 @@ public static class ProteoCopiloto {
 }
 '@
 try {
-    Add-Type -TypeDefinition $src -ReferencedAssemblies System.Speech
+    Add-Type -TypeDefinition $src -ReferencedAssemblies System.Speech, System.IO.Compression, System.IO.Compression.FileSystem
 } catch {
     [Console]::Out.WriteLine('ERR ' + ($_.Exception.Message -replace '\s+', ' ')); exit 1
 }
@@ -315,6 +651,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'DEVICES' { [Console]::Out.WriteLine([ProteoCopiloto]::Devices()) }
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
             'KEY' { [ProteoCopiloto]::Run(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
+            'VOSK' { [ProteoCopiloto]::useVosk = ($p[1] -ne 'off'); if ($p[1] -ne 'off') { [Vosk]::Start($p[1]) } }
+            'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
+            'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }
         }
     } catch {

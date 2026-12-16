@@ -1,0 +1,7 @@
+Reconocimiento de voz sin conexion del copiloto de ProteoDPS (lo descarga la app la primera vez
+en %LOCALAPPDATA%\ProteoDPS\vosk).
+
+- vosk-win64.zip: biblioteca Vosk 0.3.45 para Windows x64 (https://alphacephei.com/vosk), licencia Apache 2.0.
+- vosk-modelo-es.zip: modelo vosk-model-small-es-0.42 (espanol), licencia Apache 2.0.
+
+Ambos sin modificar; solo reempaquetados.
