@@ -170,6 +170,7 @@ async function startHelper() {
   const os = NL_OS_(), tmp = await Neutralino.os.getPath('temp');
   const name = os === 'Windows' ? 'proteodps-copiloto.ps1' : 'proteodps-copiloto.sh';
   const path = tmp.replace(/[\\/]+$/, '') + SEP() + name;
+  if (os === 'Windows') { try { await writeVoices(); } catch (e) { dbg('No se pudieron copiar las voces: ' + (e.message || e)); jsSound = true; } }
   const src = await (await fetch('copiloto/' + (os === 'Windows' ? 'ayudante-windows.ps1' : 'ayudante-linux.sh'))).text();
   await Neutralino.filesystem.writeFile(path, (os === 'Windows' ? '\uFEFF' : '') + src);
   const cmd = os === 'Windows' ? `powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${path}"` : `bash "${path}"`;
@@ -206,7 +207,13 @@ function helperLine(l) {
   else if (t === 'FREE') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(b || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt.trim()) logE({f: txt.trim().toLowerCase(), conf: +a, st: 'libre'}); }
   else if (t === 'NODICT') { dbg('Sin dictado: ' + l.slice(7)); diag('El filtro de charla no está disponible en tu Windows (falta el dictado en español). Sube la «Seguridad al reconocer» o activa la palabra «copiloto».'); }
   else if (t === 'NORECOG') setStatus(a === 'linux' ? 'Linux: sin reconocimiento de voz por ahora.' : 'Windows no tiene instalado el reconocimiento de voz en español. Ve a Configuración → Hora e idioma → Idioma y región → Español (España) → Opciones → instala «Reconocimiento de voz». Tienes: ' + a, 'bad');
-  else if (t === 'HEARD') heard(PHR[+b], +a);
+  else if (t === 'HEARD') { const res = l.split(' ')[3]; if (res !== undefined) heardHelper(PHR[+b], +a, res); else heard(PHR[+b], +a); }
+  else if (t === 'NOSOUND') { if (!jsSound) dbg('El ayudante no puede reproducir la voz (' + a + '); la reproduce la ventana.'); jsSound = true; }
+  else if (t === 'FG') {
+    const [name, el, me] = [a, l.split(' ')[2], l.split(' ')[3]];
+    if (/starcitizen/i.test(name) && el !== '0' && me !== '1') diag('Star Citizen parece ejecutarse como administrador y ProteoDPS no: Windows bloquea así las teclas. Cierra ProteoDPS y ábrelo con clic derecho → «Ejecutar como administrador».');
+    else if (!/starcitizen/i.test(name)) dbg('Ventana activa al pulsar: ' + name + ' (las teclas van a la ventana activa)');
+  }
   else if (t === 'ERR') setStatus(l.slice(4) === 'NOXDOTOOL' ? 'Falta xdotool. Instálalo (sudo apt install xdotool) para que el copiloto pueda pulsar teclas.' : 'Error del ayudante: ' + l.slice(4), 'bad');
 }
 const META = {'eso no': 'undo', 'deshaz eso': 'undo', 'deja de escuchar': 'pause', 'silencio copiloto': 'pause', 'copiloto escucha': 'resume', 'vuelve copiloto': 'resume'};
@@ -232,6 +239,51 @@ function rejected(conf, n) {
   ST.log = ST.log.slice(0, 60); save(); renderLog();
 }
 function logE(e) { ST.log.unshift(Object.assign({t: Date.now()}, e, {conf: +(+e.conf).toFixed(2)})); ST.log = ST.log.slice(0, 60); save(); renderLog(); }
+/* Tabla para el ayudante: con ella decide y actúa solo, aunque esta ventana esté en segundo plano */
+let VOZDIR = '';
+const sndPath = text => { const f = text && (VOZ[text] || ''); return f && VOZDIR ? VOZDIR + SEP() + f : ''; };
+function stepsOf(c, depth = 0) {
+  if (!c || depth > 4) return '';
+  if (c.s) return c.s.map(id => stepsOf(cmdById(id), depth + 1)).filter(Boolean).join(' w:600 ');
+  const {k} = keyOf(c); return k && validKey(k) ? steps(k, howOf(c), c.ms) : '';
+}
+function table() {
+  const MR = {pause: 'callo', resume: 'escucho', undo: 'deshecho'};
+  const rows = PHR.map(p => {
+    if (p.meta) return ['meta', 0, '', sndPath(CAT.respuestas[MR[p.meta]]), p.meta, 0];
+    if (p.chat) return ['chat', 0, '', sndPath(CAT.respuestas[p.chat]), '', 0];
+    const c = cmdById(p.id);
+    return ['cmd', (c && c.min) || 0, stepsOf(c), sndPath(c && (c.r || CAT.respuestas.hecho)), '', c && !c.s && howOf(c) === 'tap' ? 1 : 0];
+  });
+  rows.push(['SND', 'sintecla', sndPath(CAT.respuestas.sintecla)], ['SND', 'noentiendo', sndPath(CAT.respuestas.noentiendo)]);
+  const txt = rows.map(r => r.map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+  return btoa(String.fromCharCode(...new TextEncoder().encode(txt)));
+}
+async function writeVoices() {
+  const tmp = (await Neutralino.os.getPath('temp')).replace(/[\\/]+$/, '');
+  const dir = tmp + SEP() + 'proteodps-voz';
+  try { await Neutralino.filesystem.createDirectory(dir); } catch (e) {}
+  let n = 0;
+  for (const f of [...new Set(Object.values(VOZ))]) {
+    if (await exists(dir + SEP() + f)) continue;
+    await Neutralino.filesystem.writeBinaryFile(dir + SEP() + f, await (await fetch('copiloto/voz/' + f)).arrayBuffer()); n++;
+  }
+  VOZDIR = dir; dbg('Voces en ' + dir + (n ? ' (' + n + ' copiadas)' : ''));
+}
+let jsSound = false;
+function heardHelper(p, conf, res) {
+  if (!p) return;
+  const c = p.id && cmdById(p.id);
+  const ST_RES = {run: 'ok', chat: 'charla', nokey: 'sintecla', paused: 'pausa'};
+  if (res === 'pause' || res === 'resume') { paused = res === 'pause'; setStatus(paused ? 'En pausa. Di «copiloto escucha» para volver.' : 'Escuchando.', paused ? 'warn' : 'ok'); render(); if (jsSound) say(paused ? 'callo' : 'escucho'); return; }
+  if (res === 'undo') { const e = ST.log.find(x => x.st === 'ok'); if (e) e.st = 'mal'; save(); renderLog(); if (jsSound) say('deshecho'); return; }
+  if (res === 'noundo' || p.meta) return;
+  const need = Math.max(ST.conf, (c && c.min) || 0);
+  const st = ST_RES[res] || (need > ST.conf && conf < need ? 'peligrosa' : 'baja');
+  logE({f: p.f, id: p.id, conf, st});
+  if (jsSound && (res === 'run' || res === 'chat')) play(p.chat ? CAT.respuestas[p.chat] : c && c.r);
+  if (res === 'run') lastRun = {id: p.id, how: c && howOf(c), t: Date.now()};
+}
 function startListen() {
   PHR = [];
   const seen = new Set();
@@ -240,6 +292,7 @@ function startListen() {
   (CAT.charla || []).forEach(g => g.f.forEach(f => { if (!seen.has(f)) { seen.add(f); PHR.push({f, chat: g.r}); } }));
   Object.keys(META).forEach(f => { if (!seen.has(f)) PHR.push({f, meta: META[f]}); });
   const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(PHR.map(p => p.f)))));
+  if (helper && NL_OS_() === 'Windows') { send('TABLE ' + table()); send('CONF ' + ST.conf); send('PAUSED ' + (paused ? 1 : 0)); }
   const m = MICS.find(x => x.name === ST.mic);
   send('LISTEN es-ES ' + (m ? m.id : -1) + (ST.filtro ? '' : 'n') + ' ' + b64);
 }
@@ -483,7 +536,7 @@ function bindUI() {
   });
   root.addEventListener('input', e => {
     if (e.target.id === 'copQ') { filtro = e.target.value; const p = e.target.selectionStart; render(); const q = $c('#copQ'); q.focus(); q.setSelectionRange(p, p); }
-    else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
+    else if (e.target.id === 'copConf') { ST.conf = +e.target.value; save(); if (helper) send('CONF ' + ST.conf); $c('#copConfV').textContent = Math.round(ST.conf * 100) + ' %'; }
   });
   root.addEventListener('change', async e => {
     if (e.target.id === 'copFiltro' || e.target.id === 'copWake') { ST[e.target.id === 'copFiltro' ? 'filtro' : 'wake'] = e.target.checked ? 1 : 0; save(); if (helper) startListen(); render(); return; }
@@ -507,6 +560,6 @@ window.Copiloto = {
     }
     render();
   },
-  _test: {helperLine, startListen, parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
+  _test: {table: () => atob(table()), helperLine, startListen, parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
 };
 })();

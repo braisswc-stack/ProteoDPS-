@@ -134,6 +134,90 @@ public static class ProteoCopiloto {
         }
     }
 
+    // ---- Decidir y actuar aqui mismo: funciona aunque la ventana de ProteoDPS este en segundo plano ----
+    static string[] tType = new string[0], tSteps = new string[0], tSnd = new string[0], tMeta = new string[0];
+    static float[] tMin = new float[0]; static bool[] tTap = new bool[0];
+    static float minConf = 0.45f; static volatile bool paused;
+    static string sndSinTecla = "", sndNoEntiendo = "", lastTap; static DateTime lastTapT;
+    static BlockingCollection<string> keyQ = new BlockingCollection<string>(), sndQ = new BlockingCollection<string>();
+    static bool workers;
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode)] static extern int mciSendString(string cmd, StringBuilder ret, int len, IntPtr cb);
+    static void StartWorkers() {
+        if (workers) return; workers = true;
+        Thread k = new Thread(delegate () { foreach (string st in keyQ.GetConsumingEnumerable()) { try { CheckTarget(); Run(st); } catch (Exception e) { Out("ERR teclas " + e.Message); } } });
+        k.IsBackground = true; k.Start();
+        Thread a = new Thread(delegate () {
+            foreach (string f in sndQ.GetConsumingEnumerable()) {
+                try {
+                    mciSendString("close pvoz", null, 0, IntPtr.Zero);
+                    int r = mciSendString("open \"" + f + "\" type mpegvideo alias pvoz", null, 0, IntPtr.Zero);
+                    if (r == 0) r = mciSendString("play pvoz", null, 0, IntPtr.Zero);
+                    if (r != 0) Out("NOSOUND " + r);
+                } catch (Exception e) { Out("NOSOUND " + e.GetType().Name); }
+            }
+        });
+        a.IsBackground = true; a.Start();
+    }
+    static void Snd(string f) { if (!string.IsNullOrEmpty(f)) sndQ.TryAdd(f); }
+    public static void SetConf(string c) { minConf = float.Parse(c, CultureInfo.InvariantCulture); }
+    public static void SetPaused(bool p) { paused = p; }
+    // Tabla, una fila por frase: tipo \t minimo \t pasos \t sonido \t meta \t tap ; filas SND \t nombre \t archivo
+    public static string SetTable(string b64) {
+        StartWorkers();
+        string[] lines = Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n');
+        List<string> ty = new List<string>(), stp = new List<string>(), sn = new List<string>(), me = new List<string>();
+        List<float> mi = new List<float>(); List<bool> tp = new List<bool>();
+        foreach (string l in lines) {
+            if (l.Length == 0) continue;
+            string[] c = l.Split('\t');
+            if (c[0] == "SND") { if (c[1] == "sintecla") sndSinTecla = c[2]; else if (c[1] == "noentiendo") sndNoEntiendo = c[2]; continue; }
+            ty.Add(c[0]); mi.Add(float.Parse(c[1], CultureInfo.InvariantCulture)); stp.Add(c[2]); sn.Add(c[3]); me.Add(c[4]); tp.Add(c[5] == "1");
+        }
+        tType = ty.ToArray(); tMin = mi.ToArray(); tSteps = stp.ToArray(); tSnd = sn.ToArray(); tMeta = me.ToArray(); tTap = tp.ToArray();
+        return "TABLE " + tType.Length;
+    }
+    static void Handle(int n, float c) {
+        string res = "0";
+        if (n < tType.Length) {
+            bool ok = c >= Math.Max(minConf, tMin[n]);
+            string ty = tType[n];
+            if (ok && ty == "meta") {
+                if (tMeta[n] == "pause") { paused = true; Snd(tSnd[n]); res = "pause"; }
+                else if (tMeta[n] == "resume") { paused = false; Snd(tSnd[n]); res = "resume"; }
+                else if (tMeta[n] == "undo" && !paused) {
+                    if (lastTap != null && (DateTime.Now - lastTapT).TotalSeconds < 30) { keyQ.Add(lastTap); lastTap = null; Snd(tSnd[n]); res = "undo"; }
+                    else { Snd(sndNoEntiendo); res = "noundo"; }
+                }
+            } else if (ok && !paused && ty == "chat") { Snd(tSnd[n]); res = "chat"; }
+            else if (ok && !paused && ty == "cmd") {
+                if (tSteps[n].Length == 0) { Snd(sndSinTecla); res = "nokey"; }
+                else { keyQ.Add(tSteps[n]); Snd(tSnd[n]); res = "run"; if (tTap[n]) { lastTap = tSteps[n]; lastTapT = DateTime.Now; } else lastTap = null; }
+            } else if (ok && paused) res = "paused";
+        }
+        Out("HEARD " + c.ToString("0.000", CultureInfo.InvariantCulture) + " " + n + " " + res);
+    }
+    // ---- Aviso si el juego va como administrador (Windows bloquea las teclas de un programa normal) ----
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("advapi32.dll")] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr tok);
+    [DllImport("advapi32.dll")] static extern bool GetTokenInformation(IntPtr tok, int cls, out int info, int len, out int ret);
+    static int Elevated(IntPtr proc) { // 1 si, 0 no, -1 no se puede saber (normalmente: es de administrador y nosotros no)
+        IntPtr t; if (!OpenProcessToken(proc, 8, out t)) return -1;
+        int e, l; bool ok = GetTokenInformation(t, 20, out e, 4, out l); CloseHandle(t); return ok ? (e != 0 ? 1 : 0) : -1;
+    }
+    static string lastFg = "";
+    static void CheckTarget() {
+        uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+        string name = "?"; try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+        IntPtr p = OpenProcess(0x1000, false, pid); int el = p == IntPtr.Zero ? -1 : Elevated(p); if (p != IntPtr.Zero) CloseHandle(p);
+        int me = Elevated(GetCurrentProcess());
+        string fg = name + " " + el + " " + me;
+        if (fg != lastFg) { lastFg = fg; Out("FG " + fg); }
+    }
+
     static SpeechRecognitionEngine eng;
     static Dictionary<string, int> idx;
     static DateTime lastLevel = DateTime.MinValue;
@@ -178,7 +262,7 @@ public static class ProteoCopiloto {
             int n;
             if (e.Result.Grammar != null && e.Result.Grammar.Name == "charla") { Out("FREE " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(e.Result.Text ?? ""))); return; }
             if (!idx.TryGetValue(e.Result.Text, out n)) return;
-            Out("HEARD " + e.Result.Confidence.ToString("0.000", CultureInfo.InvariantCulture) + " " + n);
+            Handle(n, e.Result.Confidence);
         };
         eng.SpeechRecognitionRejected += delegate (object s, SpeechRecognitionRejectedEventArgs e) {
             int n = -1; float c = 0;
@@ -225,6 +309,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 if ($mic.EndsWith('n')) { $free = $false; $mic = $mic.TrimEnd('n') }
                 [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], [int]$mic, $phr, $free))
             }
+            'TABLE' { [Console]::Out.WriteLine([ProteoCopiloto]::SetTable($p[1])) }
+            'CONF' { [ProteoCopiloto]::SetConf($p[1]) }
+            'PAUSED' { [ProteoCopiloto]::SetPaused($p[1] -eq '1') }
             'DEVICES' { [Console]::Out.WriteLine([ProteoCopiloto]::Devices()) }
             'STOP' { [ProteoCopiloto]::Stop(); [Console]::Out.WriteLine('STOPPED') }
             'KEY' { [ProteoCopiloto]::Run(($p[1..($p.Length - 1)]) -join ' '); [Console]::Out.WriteLine('DONE') }
