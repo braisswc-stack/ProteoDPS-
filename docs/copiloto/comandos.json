@@ -24,7 +24,9 @@
   "quiero": "Error. Emoción no encontrada.",
   "vamos": "Yo ya estaba lista. Tú eras el que tardaba.",
   "aburrido": "Pues pilota. O mina algo.",
-  "bordo": "Bienvenido a bordo."
+  "bordo": "Bienvenido a bordo.",
+  "noruta": "Aún no sé usar tu mapa. Enséñame una ruta en el copiloto.",
+  "rutaok": "Ruta aprendida. Dime adónde vamos."
  },
  "comandos": [
   {
@@ -41,7 +43,17 @@
     "encender la nave",
     "arrancar la nave",
     "arranca nave",
-    "enciende los sistemas"
+    "enciende los sistemas",
+    "activa la nave",
+    "activar la nave",
+    "pon en marcha la nave",
+    "nave en marcha",
+    "despierta la nave",
+    "enciende todo",
+    "arranca",
+    "vamos a volar",
+    "prepara la nave para volar",
+    "sistemas listos"
    ],
    "a": "v_flightready",
    "r": "Sistemas en línea. No me hagas esperar."
@@ -59,7 +71,20 @@
     "encender la energía",
     "apaga la energía",
     "apagar la energía",
-    "energía de la nave"
+    "energía de la nave",
+    "activa la energía",
+    "activar energía",
+    "activar la energía",
+    "activa energía",
+    "activar energía de la nave",
+    "activa la energía de la nave",
+    "enciende la energía de la nave",
+    "dale energía a la nave",
+    "energía a la nave",
+    "conecta la energía",
+    "corta la corriente",
+    "apaga la nave",
+    "energía general"
    ],
    "a": "v_power_toggle",
    "r": "Energía.",
@@ -601,7 +626,13 @@
    "f": [
     "mobiglas",
     "abre el mobiglas",
-    "cierra el mobiglas"
+    "cierra el mobiglas",
+    "abre el móvil",
+    "móvil",
+    "saca el mobiglas",
+    "abre mobiglas",
+    "mobiglas abierto",
+    "mira el móvil"
    ],
    "a": "mobiglas",
    "r": "MobiGlas."
@@ -612,7 +643,15 @@
    "f": [
     "mapa estelar",
     "abre el mapa",
-    "cierra el mapa"
+    "cierra el mapa",
+    "mapa",
+    "el mapa",
+    "abre mapa",
+    "pon el mapa",
+    "enséñame el mapa",
+    "abre el mapa estelar",
+    "mapa de estrellas",
+    "mira el mapa"
    ],
    "a": "v_starmap",
    "r": "Mapa estelar."
@@ -1016,7 +1055,16 @@
     "llévame a",
     "pon rumbo a",
     "fija una ruta",
-    "marca una ruta"
+    "marca una ruta",
+    "ruta hacia",
+    "ruta para",
+    "pon ruta a",
+    "quiero ir a",
+    "vamos a",
+    "navega hasta",
+    "llévame hasta",
+    "fija rumbo a",
+    "calcula la ruta a"
    ],
    "a": "",
    "dest": 1,

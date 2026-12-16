@@ -203,6 +203,27 @@ public static class ProteoCopiloto {
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
     public static string Cursor() { POINT p; GetCursorPos(out p); return "CURSOR " + p.X + " " + p.Y; }
+    // Aprender la ruta: graba los siguientes clics izquierdos que hagas dentro de Star Citizen (buscador, resultado, fijar ruta)
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    static volatile int recGen = 0;
+    public static string RecClicks(int n) {
+        int gen = ++recGen;
+        Thread t = new Thread(delegate () {
+            int got = 0; bool was = (GetAsyncKeyState(1) & 0x8000) != 0; DateTime end = DateTime.Now.AddSeconds(180);
+            while (gen == recGen && got < n && DateTime.Now < end) {
+                bool down = (GetAsyncKeyState(1) & 0x8000) != 0;
+                if (down && !was) {
+                    uint pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid);
+                    string name = ""; try { name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch { }
+                    if (name.StartsWith("StarCitizen", StringComparison.OrdinalIgnoreCase)) { POINT p; GetCursorPos(out p); got++; Out("CLICK " + got + " " + p.X + " " + p.Y); }
+                }
+                was = down; Thread.Sleep(8);
+            }
+            if (gen == recGen) Out(got >= n ? "CLICKSDONE" : "CLICKSFAIL " + got);
+        });
+        t.IsBackground = true; t.Start(); return "RECCLICKS " + n;
+    }
+    public static void RecStop() { recGen++; }
     // Escribe texto: letras y numeros con codigos de exploracion (los juegos los leen mejor); el resto en Unicode
     static void TypeText(string t) {
         const string row1 = "1234567890", rowq = "qwertyuiop", rowa = "asdfghjkl", rowz = "zxcvbnm";
@@ -381,6 +402,9 @@ public static class ProteoCopiloto {
         Syn("multiherramienta", "multiherramienta multitool multitul multitud multitools multiusos herramienta multi");
         Syn("pistola", "pistola pistolas pista pistolita");
         Syn("medico", "medico medica medicas medicos curar curacion sanitaria curador curadora paramed medgun america americana");
+        Syn("mobiglas", "mobiglas mobi movi movie mobil movil moviles mobiles movibles movible glass glas gafas reloj pulsera");
+        Syn("mapa", "mapa mapas starmap");
+        Syn("estelar", "estelar estelares estrellas");
         Syn("inventario", "inventario mochila alimentario inventarios");
         Syn("luz", "luz luces");
         Syn("puerta", "puerta puertas");
@@ -838,6 +862,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'MIN' { [Console]::Out.WriteLine([ProteoCopiloto]::SetMin($p[1])) }
             'DEST' { [Console]::Out.WriteLine([ProteoCopiloto]::SetDest($p[1])) }
             'CURSOR' { [Console]::Out.WriteLine([ProteoCopiloto]::Cursor()) }
+            'RECCLICKS' { [Console]::Out.WriteLine([ProteoCopiloto]::RecClicks([int]$p[1])) }
+            'RECSTOP' { [ProteoCopiloto]::RecStop() }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
             'QUIT' { [ProteoCopiloto]::Stop(); exit 0 }

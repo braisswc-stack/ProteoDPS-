@@ -203,12 +203,15 @@ function onHelper(e) {
 function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
-  const [t, a, b] = l.split(' ');
+  const [t, a, b, c] = l.split(' ');
   if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
   else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info'}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
   else if (t === 'CURSOR') { if (calWait) calWait([+a, +b]); }
+  else if (t === 'CLICK') { const k = RPTS[+a - 1]; if (k && recPts) { recPts[k[0]] = [+b, +c]; setStatus('Clic ' + a + ' de 3 guardado: ' + k[1] + '.' + (+a < 3 ? ' Ahora ' + RPTS[+a][1] + '.' : ''), 'ok'); } }
+  else if (t === 'CLICKSDONE') { ST.ruta = Object.assign({}, ST.ruta, recPts); recPts = null; save(); say('rutaok'); setStatus('Ruta aprendida. Ya puedes decir «créame una ruta hasta Pyro».', 'ok'); render(); if (listening) startListen(); }
+  else if (t === 'CLICKSFAIL') { recPts = null; setStatus('No vi los 3 clics dentro de Star Citizen. Vuelve a pulsar «Enseñar la ruta».', 'bad'); render(); }
   else if (t === 'ROUTE' || t === 'NODEST') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'ROUTE') { dbg('Ruta a ' + d64(a)); logE({f: 'Ruta a ' + d64(a), conf: 1, st: 'ok'}); } else diag('No he reconocido el destino en «' + d64(a) + '». Di por ejemplo «créame una ruta hasta Levski».'); }
   else if (t === 'VOSK') {
     if (a === 'OK') { voskOk = true; dbg('Reconocimiento mejorado (Vosk) listo'); startListen(); }
@@ -297,6 +300,12 @@ function sendMin() {
   send('MIN ' + btoa(String.fromCharCode(...new TextEncoder().encode(rows.join('\n')))));
 }
 function sendDest() { if (helper && DEST.length) send('DEST ' + btoa(String.fromCharCode(...new TextEncoder().encode(DEST.map(d => d.n + '\t' + [...(d.a || []), ...(d.v || [])].join('|')).join('\n'))))); }
+let recPts = null;
+function ensenarRuta() {
+  if (!helper) { setStatus('Activa el copiloto primero.', 'warn'); return; }
+  recPts = {}; send('RECCLICKS 3');
+  setStatus('Ve al juego, abre el mapa estelar y haz una ruta a mano: 1) clic en la caja de búsqueda, escribe un destino; 2) clic en el primer resultado; 3) clic en «Fijar ruta». Grabo esos 3 clics.', 'note');
+}
 async function calibrar(key, btn) {
   if (!helper) { setStatus('Activa el copiloto para calibrar.', 'warn'); return; }
   const lab = RPTS.find(x => x[0] === key)[1];
@@ -365,6 +374,7 @@ function table() {
     if (p.meta) return ['meta', 0, '', sndPath(CAT.respuestas[MR[p.meta]]), p.meta, 0, ''];
     if (p.chat) return ['chat', 0, '', sndPath(CAT.respuestas[p.chat]), '', 0, ''];
     const c = cmdById(p.id);
+    if (c && c.dest && !routeSteps()) return ['cmd', 0, 'w:1', sndPath(CAT.respuestas.noruta), '', 0, '']; // sin enseñar: avisa en vez de callar
     return ['cmd', (c && c.min) || 0, stepsOf(c), sndPath(c && (c.r || CAT.respuestas.hecho)), '', c && !c.s && howOf(c) === 'tap' ? 1 : 0, numOf(c)];
   });
   rows.push(['SND', 'sintecla', sndPath(CAT.respuestas.sintecla)], ['SND', 'noentiendo', sndPath(CAT.respuestas.noentiendo)]);
@@ -405,6 +415,7 @@ function heardHelper(p, conf, res, num) {
   const need = Math.max(ST.conf, (c && c.min) || 0);
   const st = ST_RES[res] || (need > ST.conf && conf < need ? 'peligrosa' : 'baja');
   logE({f: p.f + (num ? ' (' + num + ')' : ''), id: p.id, conf, st});
+  if (c && c.dest && !routeSteps()) { diag('Para crear rutas, primero enséñame tu mapa: en «Rutas en el mapa estelar» pulsa «Enseñar la ruta» y haz una ruta a mano en el juego.'); if (jsSound) play(CAT.respuestas.noruta); return; }
   if (jsSound && (res === 'run' || res === 'chat')) play(p.chat ? CAT.respuestas[p.chat] : c && c.r);
   if (res === 'run') lastRun = {id: p.id, how: c && howOf(c), t: Date.now()};
 }
@@ -517,8 +528,8 @@ function render() {
     <input id="copMinQ" placeholder="Mineral (stileron, cuantanium, oro…)" value="${esc(minQ)}" style="width:100%">
     <div id="copMin"></div></div>
   ${app ? `<div class="card"><h2>Rutas en el mapa estelar</h2>
-    <p class="note">Para «créame una ruta hasta Levski» el copiloto abre el mapa (${esc(bonito(keyOf({a: 'v_starmap'}).k))}), busca el destino y fija la ruta con el ratón. Como depende de tu pantalla, enséñale una vez dónde están las cosas: abre el mapa en el juego, pulsa cada botón y deja el ratón encima en 5 segundos.</p>
-    <div class="row" style="flex-wrap:wrap;gap:8px">${RPTS.map(([k, l]) => `<button class="btn" data-cal="${k}">${(ST.ruta || {})[k] ? '✔ ' : ''}${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join('')}</div>
+    <p class="note">Para «créame una ruta hasta Levski» el copiloto abre el mapa (${esc(bonito(keyOf({a: 'v_starmap'}).k))}), busca el destino y fija la ruta con el ratón. Como depende de tu pantalla, enséñaselo una vez: pulsa «Enseñar la ruta», ve al juego y crea una ruta a mano (clic en buscar, en el resultado y en «Fijar ruta»). Graba esos 3 clics. Si prefieres, puedes calibrar cada punto con los otros botones (deja el ratón encima 5 segundos).</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="copRutaRec">${recPts ? 'Grabando clics…' : 'Enseñar la ruta'}</button>${RPTS.map(([k, l]) => `<button class="btn" data-cal="${k}">${(ST.ruta || {})[k] ? '✔ ' : ''}${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join('')}</div>
     <label style="margin-top:8px">Espera a que abra el mapa (ms) <input id="copRutaEsp" type="number" min="500" max="8000" step="100" value="${+(ST.ruta || {}).espera || 2000}" style="width:90px"></label>
     <p class="note">${routeSteps() ? 'Listo. Destinos: ' + DEST.length + ' (sistemas, planetas, lunas, ciudades y estaciones).' : 'Falta calibrar.'}</p></div>` : ''}
   ${app ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Registro técnico</h2><button class="btn" id="copDbgCp">Copiar</button></div>
@@ -654,6 +665,7 @@ function bindUI() {
     else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
     else if (t.id === 'copVA') exportVA(t);
     else if (t.dataset.cal) calibrar(t.dataset.cal, t);
+    else if (t.id === 'copRutaRec') ensenarRuta();
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
