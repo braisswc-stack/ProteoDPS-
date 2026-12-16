@@ -75,6 +75,8 @@ async function load() {
   if (CAT) return;
   const [c, d, v, n] = await Promise.all(['comandos.json', 'controles.json', 'voz/indice.json', 'voz/naves/indice.json'].map(f => fetch('copiloto/' + f).then(r => r.json()).catch(() => ({}))));
   CAT = c; DEF = d; VOZ = v; NAVES = n;
+  // 2.6.2: «Corregir» en una frase ignorada la guardaba en la primera orden (encender nave). Se quitan esas frases mal aprendidas.
+  if (!ST.mig262 && c.comandos && c.comandos[0]) { const b0 = c.comandos[0], o = ST.cmds[b0.id]; if (o && o.f) o.f = o.f.filter(x => b0.f.includes(x)); ST.mig262 = 1; save(); }
   DEST = await fetch('copiloto/destinos.json').then(r => r.json()).catch(() => []);
   MIN = await fetch('copiloto/mineria.json').then(r => r.json()).catch(() => ({min: []}));
 }
