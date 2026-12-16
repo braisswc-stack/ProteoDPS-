@@ -12,7 +12,8 @@ const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
 const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', log:[], voz:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
-let MICS = [];
+let MICS = [], DBG = [], dbgLvl = 0;
+function dbg(t) { DBG.push(new Date().toLocaleTimeString('es-ES') + '  ' + t); DBG = DBG.slice(-60); const el = $c('#copDbg'); if (el) { el.textContent = DBG.join('\n'); el.scrollTop = 1e9; } }
 let CAT = null, DEF = null, VOZ = {}, USER = {}, AMINFO = null, GAMEVER = '';
 let helper = null, hbuf = '', listening = false, paused = false, lastRun = null, PHR = [], amMtime = 0, watchT = 0;
 
@@ -170,16 +171,20 @@ async function startHelper() {
   const name = os === 'Windows' ? 'proteodps-copiloto.ps1' : 'proteodps-copiloto.sh';
   const path = tmp.replace(/[\\/]+$/, '') + SEP() + name;
   const src = await (await fetch('copiloto/' + (os === 'Windows' ? 'ayudante-windows.ps1' : 'ayudante-linux.sh'))).text();
-  await Neutralino.filesystem.writeFile(path, src);
+  await Neutralino.filesystem.writeFile(path, (os === 'Windows' ? '\uFEFF' : '') + src);
   const cmd = os === 'Windows' ? `powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${path}"` : `bash "${path}"`;
+  dbg('Arrancando: ' + cmd);
   helper = await Neutralino.os.spawnProcess(cmd);
+  dbg('Proceso ' + helper.pid + ' iniciado');
   clearTimeout(bootT);
   bootT = setTimeout(() => { if (!listening) setStatus('El ayudante de voz no responde. Puede que el antivirus haya bloqueado PowerShell: abre Seguridad de Windows → Protección contra virus → Historial de protección y permite ProteoDPS si aparece. Luego pulsa «Reiniciar copiloto».', 'bad'); }, 25000);
   return true;
 }
-function send(line) { if (helper) Neutralino.os.updateSpawnedProcess(helper.id, 'stdIn', line + '\n'); else if (!NL()) logSim(line); }
+function send(line) { dbg('→ ' + (line.startsWith('LISTEN') ? line.split(' ').slice(0, 3).join(' ') + ' (' + PHR.length + ' frases)' : line.slice(0, 80))); if (helper) Neutralino.os.updateSpawnedProcess(helper.id, 'stdIn', line + '\n'); else if (!NL()) logSim(line); }
 function onHelper(e) {
   const d = e.detail; if (!helper || d.id !== helper.id) return;
+  if (d.action === 'exit') dbg('✖ el ayudante terminó (código ' + d.data + ')');
+  else if (d.action === 'stdErr') dbg('⚠ ' + String(d.data).trim().slice(0, 400));
   if (d.action === 'exit') { helper = null; listening = false; setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
   if (d.action !== 'stdOut' && d.action !== 'stdErr') return;
   hbuf += d.data; const lines = hbuf.split(/\r?\n/); hbuf = lines.pop();
@@ -187,9 +192,10 @@ function onHelper(e) {
 }
 function helperLine(l) {
   if (!l) return;
+  if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b] = l.split(' ');
   if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
-  else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); }
+  else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
   else if (t === 'DEVICES') {
     try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
@@ -206,7 +212,15 @@ let bootT = 0, maxLvl = 0, lvlT = 0;
 function level(n) {
   const el = $c('#copLvl'); if (el) el.style.width = Math.min(100, n) + '%';
   if (n > maxLvl) maxLvl = n;
-  clearTimeout(lvlT); lvlT = setTimeout(() => { if (listening && maxLvl < 3) diag('La barra del micrófono no se mueve: Windows no recibe tu voz. Revisa en Configuración → Sistema → Sonido → Entrada que el micrófono que usas sea el predeterminado.'); }, 15000);
+}
+let lvlI = 0;
+function lvlWatch() {
+  clearInterval(lvlI); let ticks = 0;
+  lvlI = setInterval(() => {
+    if (!listening) { clearInterval(lvlI); return; }
+    dbg('nivel del micrófono (máx. 5 s): ' + dbgLvl); dbgLvl = 0; ticks++;
+    if (ticks === 3 && maxLvl < 3) diag('No llega sonido del micrófono. Revisa: 1) Configuración → Privacidad y seguridad → Micrófono → activa «Permitir que las aplicaciones de escritorio accedan al micrófono». 2) Elige arriba otro micrófono. 3) Que no esté silenciado.');
+  }, 5000);
 }
 function diag(t) { const d = $c('#copDiag'); if (d) { d.textContent = t; d.hidden = false; } }
 function rejected(conf, n) {
@@ -309,6 +323,9 @@ function render() {
     ${verTodo ? `<div class="tbl" style="margin-top:10px">${Object.entries(DEF.a).filter(([n, v]) => v.k || n in USER).map(([n, v]) => {
       const k = n in USER ? USER[n] : v.k; return `<div><span>${esc(v.l)}<small class="src">${esc(n)}</small></span><span>${esc(bonito(k))}${n in USER ? '<span class="src ok">tuya</span>' : ''}</span></div>`; }).join('')}</div>` : ''}
   </div>
+  ${app ? `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Registro técnico</h2><button class="btn" id="copDbgCp">Copiar</button></div>
+    <pre id="copDbg" style="max-height:220px;overflow:auto;font-size:12px;white-space:pre-wrap;background:var(--pan2);border-radius:10px;padding:10px;margin:10px 0 0">${esc(DBG.join('\n')) || 'Pulsa «Activar copiloto».'}</pre>
+    <p class="note">Si algo no funciona, mándame una captura de este cuadro.</p></div>` : ''}
   <div class="card"><h2>Lo último que ha oído</h2><div id="copLog"></div>
     <p class="note">Si hizo otra cosa, pulsa «Corregir» y escribe lo que dijiste: lo aprende para la próxima.</p></div>
   </div>
@@ -413,6 +430,7 @@ function bindUI() {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'copOn') activate();
     else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; setStatus('Copiloto apagada.', 'note'); render(); }
+    else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }

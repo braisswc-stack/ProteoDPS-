@@ -19,7 +19,7 @@ using System.IO;
 using System.Text;
 using System.Collections.Concurrent;
 
-// Captura de un micrófono concreto con WinMM (waveIn), para no depender del predeterminado de Windows.
+// Captura de un microfono concreto con WinMM (waveIn), para no depender del predeterminado de Windows.
 public class MicStream : Stream {
     [StructLayout(LayoutKind.Sequential)] struct WAVEFORMATEX { public ushort wFormatTag, nChannels; public uint nSamplesPerSec, nAvgBytesPerSec; public ushort nBlockAlign, wBitsPerSample, cbSize; }
     [StructLayout(LayoutKind.Sequential)] struct WAVEHDR { public IntPtr lpData; public uint dwBufferLength, dwBytesRecorded; public IntPtr dwUser; public uint dwFlags, dwLoops; public IntPtr lpNext, reserved; }
@@ -52,7 +52,7 @@ public class MicStream : Stream {
         WAVEFORMATEX f = new WAVEFORMATEX(); f.wFormatTag = 1; f.nChannels = 1; f.nSamplesPerSec = 16000; f.wBitsPerSample = 16;
         f.nBlockAlign = 2; f.nAvgBytesPerSec = 32000;
         int r = waveInOpen(out h, (IntPtr)device, ref f, ev.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, 0x00050000);
-        if (r != 0) throw new Exception("No se puede abrir el micrófono " + device + " (error " + r + ")");
+        if (r != 0) throw new Exception("No se puede abrir el microfono " + device + " (error " + r + ")");
         for (int i = 0; i < NBUF; i++) {
             WAVEHDR w = new WAVEHDR(); w.lpData = Marshal.AllocHGlobal(BUFSZ); w.dwBufferLength = BUFSZ;
             hdrs[i] = Marshal.AllocHGlobal(HSZ); Marshal.StructureToPtr(w, hdrs[i], false);
@@ -192,7 +192,7 @@ public static class ProteoCopiloto {
     public static void Stop() {
         if (eng == null) { if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } return; }
         try { eng.RecognizeAsyncCancel(); } catch { }
-        if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } // el micrófono deja de dar audio: el motor termina
+        if (mic != null) { try { mic.Dispose(); } catch { } mic = null; } // el microfono deja de dar audio: el motor termina
         try { eng.SetInputToNull(); eng.Dispose(); } catch { }
         eng = null;
     }
@@ -209,7 +209,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     try {
         switch ($p[0]) {
             'LISTEN' {
-                # LISTEN <cultura> <micrófono: -1 = predeterminado> <frases en base64>
+                # LISTEN <cultura> <microfono: -1 = predeterminado> <frases en base64>
                 $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p[3]))
                 $phr = [string[]](ConvertFrom-Json $json)
                 [Console]::Out.WriteLine([ProteoCopiloto]::Listen($p[1], [int]$p[2], $phr))
