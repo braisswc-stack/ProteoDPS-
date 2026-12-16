@@ -4,7 +4,7 @@
   "applicationName": "ProteoDPS",
   "author": "ProteoDPS",
   "description": "Calculadora de DPS no oficial para naves de Star Citizen",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "defaultMode": "window",
   "port": 47821,
   "documentRoot": "/resources/",
@@ -48,6 +48,8 @@
     "filesystem.readFile",
     "filesystem.writeFile",
     "filesystem.getStats",
-    "events.*"
+    "events.*",
+    "filesystem.writeBinaryFile",
+    "filesystem.createDirectory"
   ]
 }

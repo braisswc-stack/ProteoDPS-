@@ -309,6 +309,7 @@ function render() {
     <div class="mic" title="Nivel del micrófono"><i id="copLvl"></i></div><p id="copDiag" class="warn" hidden></p>
     <div class="row"><button class="btn pri" id="copOn">${listening || helper ? 'Reiniciar copiloto' : 'Activar copiloto'}</button>
       ${helper ? '<button class="btn" id="copOff">Apagar</button>' : ''}
+      <button class="btn" id="copVA" title="Crea un perfil de VoiceAttack con tus órdenes y tus teclas">Exportar para VoiceAttack</button>
       <button class="btn" id="copVoz" aria-pressed="${!!ST.voz}">${ST.voz ? 'Voz: sí' : 'Voz: no'}</button></div>
     <label style="margin-top:12px">Seguridad al reconocer: <b id="copConfV">${Math.round(ST.conf * 100)} %</b>
       <input type="range" id="copConf" min="0.3" max="0.9" step="0.05" value="${ST.conf}" style="width:100%"></label>
@@ -424,6 +425,27 @@ async function activate() {
   try { await readGame(true); await startHelper(); } catch (e) { setStatus('No se pudo arrancar el copiloto: ' + (e.message || e), 'bad'); }
   render(); watch();
 }
+async function exportVA(btn) {
+  if (!window.ProteoVA) await new Promise((ok, ko) => { const s = document.createElement('script'); s.src = 'copiloto/voiceattack.js'; s.onload = ok; s.onerror = ko; document.head.appendChild(s); });
+  const cmds = allCmds().map(c => Object.assign({}, c, {key: c.s ? undefined : keyOf(c).k, how: c.s ? undefined : howOf(c)}));
+  const {xml, count, skipped} = ProteoVA.buildVap(cmds, VOZ, {layout: 'es'});
+  const nota = skipped.length ? ' Sin tecla (no incluidas): ' + skipped.join(', ') + '.' : '';
+  if (!NL()) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([xml], {type: 'application/xml'})); a.download = 'ProteoDPS Copiloto.vap'; a.click();
+    setStatus(count + ' órdenes exportadas. Descarga también los sonidos (ProteoDPS-VoiceAttack.zip) y copia su carpeta ProteoDPS en la carpeta Sounds de VoiceAttack.' + nota, 'ok'); return;
+  }
+  const d = await Neutralino.os.showFolderDialog('¿Dónde guardo el perfil de VoiceAttack?');
+  if (!d) return;
+  btn.disabled = true; btn.textContent = 'Exportando…';
+  try {
+    const s = SEP(), snd = d + s + 'ProteoDPS';
+    await Neutralino.filesystem.writeFile(d + s + 'ProteoDPS Copiloto.vap', xml);
+    try { await Neutralino.filesystem.createDirectory(snd); } catch (e) {}
+    for (const f of [...new Set(Object.values(VOZ))]) await Neutralino.filesystem.writeBinaryFile(snd + s + f, await (await fetch('copiloto/voz/' + f)).arrayBuffer());
+    setStatus(count + ' órdenes exportadas a ' + d + '. En VoiceAttack: importa «ProteoDPS Copiloto.vap» y copia la carpeta «ProteoDPS» dentro de la carpeta Sounds de VoiceAttack.' + nota, 'ok');
+  } catch (e) { setStatus('No se pudo exportar: ' + (e.message || e), 'bad'); }
+  btn.disabled = false; btn.textContent = 'Exportar para VoiceAttack';
+}
 function bindUI() {
   const root = $c('#copRoot');
   root.addEventListener('click', async e => {
@@ -431,6 +453,7 @@ function bindUI() {
     if (t.id === 'copOn') activate();
     else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; setStatus('Copiloto apagada.', 'note'); render(); }
     else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
+    else if (t.id === 'copVA') exportVA(t);
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
