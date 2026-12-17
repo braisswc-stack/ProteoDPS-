@@ -946,6 +946,17 @@ function bindUI() {
   });
 }
 
+/* Dos copias de ProteoDPS abiertas se pisan el puerto 47821 (el copiloto acaba hablando con la otra). Aviso si las hay. */
+async function otrasCopias() {
+  if (NL_OS_() !== 'Windows') return;
+  try {
+    const exe = String((window.NL_ARGS || [])[0] || '').split(/[\\/]/).pop().replace(/"/g, '');
+    if (!exe) return;
+    const r = await Neutralino.os.execCommand('tasklist /FO CSV /NH /FI "IMAGENAME eq ' + exe + '"');
+    const pids = (r.stdOut || '').split(/\r?\n/).map(l => (l.match(/^"[^"]*","(\d+)"/) || [])[1]).filter(Boolean).map(Number).filter(p => p !== +window.NL_PID);
+    if (pids.length) diag('Hay ' + (pids.length === 1 ? 'otra copia' : pids.length + ' copias más') + ' de ProteoDPS abierta' + (pids.length === 1 ? '' : 's') + '. Ciérralas (o finalízalas en el Administrador de tareas): si no, el copiloto puede fallar con «NE_CL_IVCTOKN».');
+  } catch (e) {}
+}
 let inited = false;
 window.Copiloto = {
   async render() {
@@ -954,7 +965,7 @@ window.Copiloto = {
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       $c('#copRoot').innerHTML = '<p class="empty">Cargando copiloto…</p>';
       await load(); bindUI();
-      if (NL()) { Neutralino.events.on('spawnedProcess', onHelper); readGame(true).then(render).catch(() => {}); watch(); }
+      if (NL()) { Neutralino.events.on('spawnedProcess', onHelper); readGame(true).then(render).catch(() => {}); watch(); otrasCopias(); }
     }
     render();
   },

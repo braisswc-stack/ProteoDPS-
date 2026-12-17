@@ -629,12 +629,21 @@ function renderCmp(){
 }
 
 // ---------- Copiloto (solo app de PC; en la web con ?copiloto para probar) ----------
+try{if(window.NL_TOKEN)sessionStorage.setItem('NL_TOKEN',window.NL_TOKEN)}catch(e){}
 const COP=(location.port==='47821'&&/^(127\.0\.0\.1|localhost)$/.test(location.hostname))||/[?&]copiloto\b/.test(location.search);
 let copP=null;
 function loadScript(src){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
 function loadCop(){return copP||(copP=(async()=>{
   if(location.port==='47821'&&!window.Neutralino){try{await loadScript('/js/neutralino.js')}catch(e){}}
-  if(window.Neutralino&&window.NL_OS&&!window.NL_COPINIT){window.NL_COPINIT=1;try{Neutralino.init()}catch(e){}}
+  if(window.Neutralino&&window.NL_OS&&!window.NL_COPINIT){
+    // Antes de conectar, pruebo el enlace con el núcleo: si falla, Neutralino borraría toda la página con NE_CL_IVCTOKN.
+    // Pasa sobre todo si hay otra copia de ProteoDPS abierta (en Windows las dos comparten el puerto 47821).
+    const tok=(window.NL_TOKEN||sessionStorage.getItem('NL_TOKEN')||'').split('.')[1]||'';
+    const prueba=()=>new Promise(r=>{try{const w=new WebSocket('ws://127.0.0.1:'+(window.NL_PORT||location.port)+'?connectToken='+tok);const t=setTimeout(()=>{try{w.close()}catch(e){}r(false)},2500);w.onopen=()=>{clearTimeout(t);w.close();r(true)};w.onerror=()=>{clearTimeout(t);r(false)}}catch(e){r(false)}});
+    let ok=false;for(let i=0;i<4&&tok&&!ok;i++){ok=await prueba();if(!ok)await new Promise(r=>setTimeout(r,300))}
+    if(!ok){copP=null;const el=document.getElementById('copRoot');if(el)el.innerHTML='<div class="card"><h2>El copiloto no puede conectar</h2><p>Parece que hay <b>otra copia de ProteoDPS abierta</b> (por ejemplo, la versión anterior) y se están pisando.</p><p>Cierra todas las ventanas de ProteoDPS. Si sigue pasando, abre el <b>Administrador de tareas</b> (Ctrl+Mayús+Esc), finaliza todos los «ProteoDPS» y vuelve a abrir la app.</p><button class="btn pri" onclick="location.hash=\'equipar\';setTimeout(()=>location.hash=\'copiloto\',50)">Reintentar</button></div>';throw new Error('sin núcleo')}
+    window.NL_COPINIT=1;try{Neutralino.init()}catch(e){}
+  }
   await loadScript('copiloto/copiloto.js');
 })())}
 function route(){
@@ -642,7 +651,7 @@ function route(){
   const v=V.includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
-  if(v==='copiloto'){loadCop().then(()=>window.Copiloto&&window.Copiloto.render());return}
+  if(v==='copiloto'){loadCop().then(()=>window.Copiloto&&window.Copiloto.render()).catch(()=>{});return}
   if(v==='armas')renderList();else if(v==='comparar')renderCmp();else if(v==='hangar')renderHangar();else renderBuild();
 }
 
