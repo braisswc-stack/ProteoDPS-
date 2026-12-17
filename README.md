@@ -90,6 +90,8 @@ En el repositorio: **Settings → Pages → Build and deployment → Source: «D
 - `android/`: envoltorio Android (WebView que sirve la app desde dentro del APK). `KS_PASS=… android/build.sh` lo compila sin Gradle con las herramientas de Android de Ubuntu y deja el APK en `docs/`. El keystore de firma **no** está en el repositorio: guarda tu copia, porque sin él no podrás publicar actualizaciones que se instalen encima.
 - `tools/extraer_datos.py`: regenera `docs/data.json` desde scunpacked-data:
   `python3 -I tools/extraer_datos.py RUTA/scunpacked-data "4.10.3-LIVE.13165946" docs/data.json`
+- `tools/modulos.py`: después del anterior, añade carga, tripulación y módulos (RSI Galaxy: de serie, carga, médico; Aegis Retaliator: delantero y trasero, con los lanzatorpedos del de ordenanza):
+  `python3 -I tools/modulos.py RUTA/scunpacked-data docs/data.json`
 - Al publicar una versión nueva de la web, cambia `VER` en `docs/sw.js` para que los iPhone descarguen la actualización.
 
 ## Aviso

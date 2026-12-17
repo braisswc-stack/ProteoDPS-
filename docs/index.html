@@ -118,6 +118,9 @@ nav a.on{color:var(--acc)}
 .sheet[hidden]{display:none}
 .sheet>div{width:min(640px,100%);height:min(86dvh,760px);display:flex;flex-direction:column;background:var(--pan);border:1px solid var(--line);border-radius:24px 24px 0 0;padding:14px 16px calc(10px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.sheet{align-items:center}.sheet>div{border-radius:24px}}
+/* Móvil: el buscador de naves/armas a pantalla completa y por encima del teclado (iPhone encoge la ventana al abrirlo) */
+@media(max-width:699px){#sheet{inset:auto 0 auto 0;top:var(--vvt,0px);height:var(--vvh,100dvh);align-items:stretch}
+  #sheet>div{width:100%;height:100%;border-radius:0;border:0;padding-top:calc(12px + env(safe-area-inset-top))}}
 .sheet header{margin:0 0 10px;padding:0;align-items:center;flex-wrap:nowrap}
 .sheet h2{margin:0;font-size:19px}
 .sheet .x{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--pan2);color:var(--ink);font-size:20px;cursor:pointer;flex:none}
@@ -232,6 +235,11 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
 
   </div>
   <div class="colB">
+  <div style="order:2" class="card" id="modCard" hidden>
+    <h2>Módulos</h2>
+    <p class="note" style="margin:0 0 6px">Elige el módulo que lleva tu nave. Cambian la carga, la tripulación, el consumo de energía y, en la Retaliator, los lanzatorpedos.</p>
+    <div id="mods"></div>
+  </div>
   <div style="order:2" class="card ">
     <div class="row" style="justify-content:space-between;margin-bottom:6px">
       <h2 style="margin:0">Armas del piloto</h2>
@@ -375,6 +383,7 @@ function renderComps(o){
   $('#chk').innerHTML=L.map(([k,t])=>`<div class="ck2"><b class="${k}">${k==='ok'?'✓':'!'}</b><span>${t}</span></div>`).join('');
 }
 let PK=null;
+{const vv=window.visualViewport,fit=()=>{if(!vv)return;const d=document.documentElement.style;d.setProperty('--vvh',vv.height+'px');d.setProperty('--vvt',vv.offsetTop+'px')};if(vv){vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit()}}
 function openPick(o){PK=o;$('#pkT').textContent=o.title;$('#pkQ').value='';$('#sheet').hidden=false;document.body.style.overflow='hidden';
   try{history.pushState({pk:1},'')}catch(e){}pkRender();const on=$('#pkList .it.on');if(on)on.scrollIntoView({block:'center'});}
 function closePick(back=true){if(!PK)return;PK=null;$('#sheet').hidden=true;document.body.style.overflow='';if(back){try{if(history.state&&history.state.pk)history.back()}catch(e){}}}
@@ -441,7 +450,7 @@ function bindHangar(){
     catch(x){$('#bkMsg').textContent='Ese texto no es una copia de seguridad válida de ProteoDPS.'}};
 }
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-const push=()=>{hist.push(JSON.stringify({ship:S.ship,hps:S.hps,cp:S.cp,mp:S.mp}));if(hist.length>60)hist.shift()};
+const push=()=>{hist.push(JSON.stringify({ship:S.ship,hps:S.hps,cp:S.cp,mp:S.mp,mods:S.mods||{},modsShip:S.modsShip}));if(hist.length>60)hist.shift()};
 const shipById=id=>SHIPS.find(s=>s.id===id);
 const CTN={Shield:'Escudo',PowerPlant:'Planta de energía',Cooler:'Refrigerador',QuantumDrive:'Motor cuántico',Radar:'Radar'};
 const CLS={Military:'Militar',Civilian:'Civil',Industrial:'Industrial',Stealth:'Sigilo',Competition:'Competición'};
@@ -449,7 +458,7 @@ let CMAP=new Map();
 const stockCp=id=>(shipById(id)?.cp||[]).map(h=>({...h}));
 const cfits=(c,h)=>{if(!c||c.t!==h.t)return false;if(c.s<(h.mn??h.s)||c.s>h.s)return false;const rq=h.rq||[];return rq.length?!!c.lk&&rq.includes(c.lk):!c.lk};
 const cstat=c=>!c?'':c.t==='Shield'?fmt(c.hp)+' HP':c.t==='PowerPlant'?c.gen+' energía':c.t==='Cooler'?c.gen+' refrig.':c.t==='QuantumDrive'?fmt(c.spd/1000)+' km/s':c.pw+' energía';
-function ship2(){const sh=shipById(S.ship)||{},cs=S.cp.map(h=>({h,c:CMAP.get(h.w)})).filter(x=>cfits(x.c,x.h)),of=t=>cs.filter(x=>x.h.t===t).map(x=>x.c);
+function ship2(){const sh0=shipById(S.ship)||{},mfx=modInfo().fx,sh=Object.keys(mfx).length?{...sh0,fx:Object.fromEntries(Object.entries(sh0.fx||{}).map(([k,v])=>[k,v+(mfx[k]||0)]))}:sh0,cs=S.cp.map(h=>({h,c:CMAP.get(h.w)})).filter(x=>cfits(x.c,x.h)),of=t=>cs.filter(x=>x.h.t===t).map(x=>x.c);
   const fx=sh.fx||{WeaponGun:0,FlightController:0,LifeSupportGenerator:0},all=of('Shield').sort((a,b)=>b.hp-a.hp),pw0=all[0]?.pw||1,act=fx.sp?Math.min(all.length,Math.floor(fx.sp/pw0)):all.length,shl=all.slice(0,act);
   const pu=(fx.o??fx.WeaponGun+fx.FlightController+fx.LifeSupportGenerator)+[...shl,...of('Cooler'),...of('Radar')].reduce((a,c)=>a+c.pw,0);
   const pg=of('PowerPlant').reduce((a,c)=>a+c.gen,0),cg=of('Cooler').reduce((a,c)=>a+c.gen,0);
@@ -466,8 +475,21 @@ const tLabel=hn=>{const x=(hn||'').toLowerCase(),w=[];
   if(/remote/.test(x))w.push('remota');if(/top|upper|dorsal/.test(x))w.push('superior');if(/bottom|lower|ventral|belly/.test(x))w.push('inferior');
   if(/front|fore|nose/.test(x))w.push('delantera');if(/back|rear|tail|aft/.test(x))w.push('trasera');if(/left/.test(x))w.push('izquierda');if(/right/.test(x))w.push('derecha');
   return w.length?w.join(' '):''};
-const snap=()=>JSON.parse(JSON.stringify({hps:S.hps,cp:S.cp,mp:S.mp}));
-const loadCfg=x=>{S.ship=x.ship;S.hps=JSON.parse(JSON.stringify(x.hps));S.cp=x.cp?JSON.parse(JSON.stringify(x.cp)):stockCp(x.ship);S.mp=x.mp?JSON.parse(JSON.stringify(x.mp)):stockMp(x.ship)};
+const snap=()=>JSON.parse(JSON.stringify({hps:S.hps,cp:S.cp,mp:S.mp,mods:S.mods||{}}));
+/* Módulos (RSI Galaxy, Aegis Retaliator): la opción elegida de cada ranura cambia carga, tripulación, energía y lanzadores */
+const modOpt=(sh,m)=>{const id=(S.mods||{})[m.k];return m.o.find(o=>o.id===id)||m.o[0]};
+function syncMods(){const sh=shipById(S.ship)||{};
+  if(S.modsShip!==S.ship){if(S.modsShip!==undefined||!S.mods)S.mods={};S.modsShip=S.ship}
+  const want=[];for(const m of sh.mods||[])for(const h of modOpt(sh,m).mp||[])want.push({m:m.k,h});
+  S.mp=S.mp.filter(h=>!h.mod||want.some(w=>w.m===h.mod&&w.h.hn===h.hn));
+  for(const w of want)if(!S.mp.some(h=>h.mod===w.m&&h.hn===w.h.hn))S.mp.push({...w.h,sk:w.h.rk,ms:[...w.h.ms],mod:w.m})}
+function modInfo(){const sh=shipById(S.ship)||{};let cg=sh.cg||0,cr=sh.cr||0;const fx={},ex=[];
+  for(const m of sh.mods||[]){const o=modOpt(sh,m);if(o.cg!=null)cg=o.cg;if(o.cr!=null)cr=o.cr;for(const k in o.fx||{})fx[k]=(fx[k]||0)+o.fx[k];ex.push(...(o.ex||[]))}
+  return{cg,cr,fx,ex}}
+function renderMods(){const sh=shipById(S.ship)||{},c=$('#modCard');c.hidden=!sh.mods;if(!sh.mods)return;const mi=modInfo();
+  $('#mods').innerHTML=sh.mods.map(m=>{const o=modOpt(sh,m);return `<div class="cp"><span>${esc(m.n)}</span><select data-mod="${esc(m.k)}" aria-label="${esc(m.n)}">${m.o.map(x=>`<option value="${esc(x.id)}"${x.id===o.id?' selected':''}>${esc(x.n)}</option>`).join('')}</select><small class="note">${esc((o.ex||[]).join(' · ')||'Sin extras')}</small></div>`}).join('')+
+   `<div class="tinfo" style="margin-top:8px"><div>Carga<b>${mi.cg?fmt(mi.cg)+' SCU':'—'}</b>con este módulo</div><div>Tripulación<b>${mi.cr||'—'}</b>puestos</div></div>`}
+const loadCfg=x=>{S.ship=x.ship;S.mods=JSON.parse(JSON.stringify(x.mods||{}));S.modsShip=x.ship;S.hps=JSON.parse(JSON.stringify(x.hps));S.cp=x.cp?JSON.parse(JSON.stringify(x.cp)):stockCp(x.ship);S.mp=x.mp?JSON.parse(JSON.stringify(x.mp)):stockMp(x.ship)};
 
 function norm(r){
   const a=(r.aE||0)+(r.aP||0)+(r.aD||0)+(r.aT||0);
@@ -520,14 +542,14 @@ function drawShip(o){renderPres()}
 async function renderPres(){const sh=shipById(S.ship)||{},d=sh.dim||[];
   $('#pName').textContent=sh.n||'';
   {const lu=logoUrl(sh.m),el=$('#pLogo');el.hidden=!lu;if(lu)el.src=lu;el.alt=lu?sh.m:''}
-  $('#pSub').textContent=[sh.m,sh.role,d[0]?`${d[0]} × ${d[1]} × ${d[2]} m`:''].filter(Boolean).join(' · ');
+  {const mi=modInfo();$('#pSub').textContent=[sh.m,sh.role,d[0]?`${d[0]} × ${d[1]} × ${d[2]} m`:'',mi.cg?fmt(mi.cg)+' SCU':'',mi.cr?mi.cr+(mi.cr>1?' tripulantes':' tripulante'):''].filter(Boolean).join(' · ')}
   const id=S.ship,u=await img(id);if(id!==S.ship)return;
   const p=$('#pres');p.classList.toggle('has',!!u);p.style.backgroundImage=u?`url("${u}")`:'';$('#imgDel').hidden=!u}
 
 
 
 function renderBuild(){
-  reW();
+  reW();syncMods();renderMods();
   const o=totals(S.hps),k=ttk(o);
   document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
   $('#dpsLab').textContent=S.mode==='s'?'DPS sostenido (con calor y condensador)':'DPS en ráfaga (máximo)';
@@ -705,6 +727,7 @@ function bind(){
       const u=c.toDataURL('image/jpeg',.85);IMG.set(S.ship,u);try{await IDB.set(S.ship,u)}catch(x){}renderPres()}catch(x){$('#pSub').textContent='No se pudo leer esa imagen'}};
   $('#imgDel').onclick=async()=>{IMG.set(S.ship,null);try{await IDB.del(S.ship)}catch(x){}renderPres()};
   $('#cpStock').onclick=()=>{push();S.cp=stockCp(S.ship);renderBuild()};
+  $('#mods').onchange=e=>{const k=e.target.dataset.mod;if(!k)return;push();S.mods={...(S.mods||{}),[k]:e.target.value};S.modsShip=S.ship;renderBuild()};
   $('#cps').onchange=e=>{const i=e.target.dataset.c;if(i==null)return;push();S.cp[i].w=e.target.value||null;renderBuild()};
   $('#tgtMe').onclick=()=>{const m=ship2(),sh=m.sh;S.tgt='';S.t={n:'mi '+sh.n,sh:m.hp,hu:sh.hu,abP:m.ab,rE:0,rP:m.rP,rD:m.rD,mE:sh.mE,mP:sh.mP,ar:sh.ar,rg:m.rg};renderBuild()};
   $('#stock').onclick=()=>{push();S.hps=stockHps(S.ship);renderBuild()};
