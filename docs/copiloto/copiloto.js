@@ -255,10 +255,11 @@ async function startHelper() {
 }
 function send(line) { dbg('→ ' + (line.startsWith('LISTEN') ? line.split(' ').slice(0, 3).join(' ') + ' (' + PHR.length + ' frases)' : line.slice(0, 80))); if (helper) Neutralino.os.updateSpawnedProcess(helper.id, 'stdIn', line + '\n'); else if (!NL()) logSim(line); }
 function onHelper(e) {
-  const d = e.detail; if (!helper || d.id !== helper.id) return;
+  const d = e.detail; if (ocr && d.id === ocr.id) return onOcr(d);
+  if (!helper || d.id !== helper.id) return;
   if (d.action === 'exit') dbg('✖ el ayudante terminó (código ' + d.data + ')');
   else if (d.action === 'stdErr') dbg('⚠ ' + String(d.data).trim().slice(0, 400));
-  if (d.action === 'exit') { helper = null; listening = false; setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
+  if (d.action === 'exit') { helper = null; listening = false; stopOcr(); setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
   if (d.action !== 'stdOut' && d.action !== 'stdErr') return;
   hbuf += d.data; const lines = hbuf.split(/\r?\n/); hbuf = lines.pop();
   lines.forEach(l => helperLine(l.trim()));
@@ -267,7 +268,7 @@ function helperLine(l) {
   if (!l) return;
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b, c] = l.split(' ');
-  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); holoCfg(); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
+  if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); holoCfg(); holoMCfg(); startOcr(); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
   else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
   else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info', m}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
@@ -284,6 +285,7 @@ function helperLine(l) {
     else if (a === 'DL') setStatus('Descargando el reconocimiento de voz mejorado (unos 55 MB, solo la primera vez)… Mientras tanto escucha el de Windows.', 'note');
     else if (a === 'FAIL') { voskOk = false; diag('No se pudo preparar el reconocimiento mejorado: ' + l.slice(10) + '. Sigo con el de Windows (menos preciso).'); }
   }
+  else if (t === 'SIGQ') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; sigAsk(l.split(' ').slice(1).map(d64)); }
   else if (t === 'VTXT') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; dbg('oído: «' + d64(b) + '»' + (a === '1' ? ' (al momento)' : '') + (l.split(' ')[3] ? ' · gramática: «' + d64(l.split(' ')[3]) + '»' : '')); }
   else if (t === 'LOGMISSING') diag('No encuentro el Game.log del juego (' + l.slice(11) + '). Si Star Citizen está en otra carpeta, pulsa «Elegir carpeta del juego» en «Tus controles»: sin él no sé cuándo subes a una nave.');
   else if (t === 'EVENT') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(a || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt) gameEvent(txt); }
@@ -383,6 +385,105 @@ function sendMin() {
   send('MIN ' + btoa(String.fromCharCode(...new TextEncoder().encode(rows.join('\n')))));
 }
 function sendDest() { if (helper && DEST.length) send('DEST ' + btoa(String.fromCharCode(...new TextEncoder().encode(DEST.map(d => d.n + '\t' + [...(d.a || []), ...(d.v || [])].join('|')).join('\n'))))); }
+/* ---------- Firmas de minería: número del escáner → roca y mineral (datos del juego, mineria.json) ---------- */
+const NUMES = {cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90, cien: 100, ciento: 100, doscientos: 200, doscientas: 200, trescientos: 300, trescientas: 300, cuatrocientos: 400, cuatrocientas: 400, quinientos: 500, quinientas: 500, seiscientos: 600, seiscientas: 600, setecientos: 700, setecientas: 700, ochocientos: 800, ochocientas: 800, novecientos: 900, novecientas: 900};
+/* «tres mil ciento ochenta y cinco» → 3185; también cifras («3185», «3.185»). Devuelve todos los números dichos */
+function numsEs(t) {
+  const out = []; let tot = 0, cur = 0, any = false;
+  const end = () => { if (any) out.push(tot + cur); tot = 0; cur = 0; any = false; };
+  for (const w of normTxt(t).replace(/(\d)[.,\s](?=\d{3}\b)/g, '$1').split(/[^a-z0-9]+/).filter(Boolean)) {
+    if (/^\d+$/.test(w)) { end(); out.push(+w); }
+    else if (w === 'mil') { tot += (cur || 1) * 1000; cur = 0; any = true; }
+    else if (w in NUMES) { cur += NUMES[w]; any = true; }
+    else if (w === 'y' && any) continue;
+    else end();
+  }
+  end(); return out;
+}
+let SIGT = null;
+function sigTable() {
+  if (SIGT) return SIGT;
+  SIGT = {};
+  const add = (s, k, v) => { const o = SIGT[s] = SIGT[s] || {main: new Set(), also: new Set(), rocks: new Set()}; o[k].add(v); };
+  for (const m of MIN.min) { for (const r of m.rocas || []) { add(r.s, 'main', m.n); add(r.s, 'rocks', r.r); } for (const r of m.otras || []) { add(r.s, 'also', m.n); add(r.s, 'rocks', r.r); } }
+  for (const [s, o] of Object.entries(SIGT)) {
+    const ast = [...o.rocks].map(r => (/Asteroid \((\w)-Type\)/.exec(r) || [])[1]).filter(Boolean);
+    const main = [...o.main], also = [...o.also].filter(x => !o.main.has(x));
+    const corta = L => L.length > 3 ? L.slice(0, 3).join(', ') + '…' : L.join(' / ');
+    const nr = [...o.rocks].filter(r => / Deposit$/.test(r)).length, gem = main.length > 3 && !nr && !ast.length;
+    if (gem) { o.name = 'Gemas (ROC o a mano)'; o.extra = corta(main); }
+    else if (nr > 2) { o.name = 'Depósito mixto' + (ast.length ? ' / asteroide tipo ' + [...new Set(ast)].join('/') : ''); o.extra = corta([...main, ...also]); }
+    else if (ast.length && !main.some(n => [...o.rocks].some(r => r.startsWith(n)))) { o.name = 'Asteroide tipo ' + [...new Set(ast)].join('/'); o.extra = corta([...main, ...also]); }
+    else if (main.length) { o.name = corta(main); o.extra = corta(also); }
+    else { o.name = corta([...o.rocks].map(r => r.replace(/ Deposit$/, '').replace(/ \(.*\)$/, ''))); o.extra = corta(also); }
+    o.clip = main.length === 1 ? (MIN.min.find(m => m.n === main[0]) || {}).clip : '';
+  }
+  return SIGT;
+}
+/* Un grupo de k rocas iguales suma k veces su firma: 6370 = 2 × Stileron (3185) */
+function sigLookup(N) {
+  const T = sigTable(), R = [];
+  if (!(N >= 1000)) return R;
+  for (const s of Object.keys(T).map(Number)) if (N % s === 0 && N / s >= 1 && N / s <= 20) R.push(Object.assign({k: N / s, s}, T[s]));
+  return R.sort((a, b) => a.k - b.k || a.s - b.s);
+}
+const sigTxt = (N, r) => N + ' · ' + (r.k > 1 ? r.k + ' × ' : '') + r.name + (r.k > 1 ? ' (' + r.s + ')' : '');
+function sigLines(N) {
+  const R = sigLookup(N); if (!R.length) return [];
+  const L = [sigTxt(N, R[0])];
+  if (R[0].extra && R.length === 1) L.push('también puede llevar: ' + R[0].extra);
+  R.slice(1, 3).forEach(r => L.push('  o ' + (r.k > 1 ? r.k + ' × ' : '') + r.name + ' (' + r.s + ')'));
+  return L;
+}
+function holoM(lines, secs = 8) { if (!ST.holo || !helper || NL_OS_() !== 'Windows' || !lines.length) return; send('HOLOM ' + secs + ' ' + b64u(lines.filter(Boolean).map(x => String(x).replace(/\n/g, ' ').slice(0, 70)).join('\n'))); }
+function holoMCfg() { if (helper && NL_OS_() === 'Windows') send('HOLOMCFG ' + (ST.minPos || 'bl') + ' ' + (+ST.holoTam || 1)); }
+function sigClip(N) { const r = sigLookup(N)[0], p = r && r.clip && VOZDIR ? VOZDIR + SEP() + 'mineria' + SEP() + r.clip : ''; if (p && !paused) send('PLAY ' + p); }
+/* Pregunta por voz: «señal tres mil doscientos» */
+function sigAsk(texts) {
+  let N = 0;
+  for (const t of texts) { const n = numsEs(t).find(x => x >= 1000); if (n) { N = n; break; } }
+  if (!N) { diag('No he oído el número de la firma. Di por ejemplo «señal tres mil doscientos».'); say('nosig'); return; }
+  const L = sigLines(N);
+  if (!L.length) { holoM([N + ' · firma desconocida'], 5); logE({f: N + ' · firma desconocida', conf: 1, st: 'rechazada', id: 'firma'}); say('nosig'); return; }
+  holoM(L); logE({f: L[0], conf: 1, st: 'info', id: 'firma'}); sigClip(N);
+  minQ = String(N); minSel = ''; const q = $c('#copMinQ'); if (q) q.value = minQ; renderMin();
+}
+/* Lector de pantalla (OCR de Windows, como una captura de OBS; no toca el juego ni su memoria) */
+let ocr = null, ocrBuf = '', ocrSeen = {};
+async function startOcr() {
+  if (ocr || !ST.ocr || !NL() || NL_OS_() !== 'Windows') return;
+  const tmp = (await Neutralino.os.getPath('temp')).replace(/[\\/]+$/, ''), path = tmp + SEP() + 'proteodps-ocr.ps1';
+  await Neutralino.filesystem.writeFile(path, '\uFEFF' + await (await fetch('copiloto/ocr-windows.ps1')).text());
+  const Z = Object.assign({x: 20, y: 12, w: 60, h: 70}, ST.ocrZona), f = v => (Math.max(0, Math.min(100, +v || 0)) / 100).toFixed(3);
+  ocr = await Neutralino.os.spawnProcess(`powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "${path}" -X ${f(Z.x)} -Y ${f(Z.y)} -W ${f(Z.w)} -H ${f(Z.h)} -Ms 700`);
+  dbg('Lector de firmas iniciado (proceso ' + ocr.pid + ')');
+}
+function stopOcr() { if (ocr) { try { Neutralino.os.updateSpawnedProcess(ocr.id, 'exit'); } catch (e) {} ocr = null; } }
+function onOcr(d) {
+  if (d.action === 'exit') { ocr = null; dbg('El lector de firmas terminó'); return; }
+  if (d.action === 'stdErr') { dbg('⚠ OCR ' + String(d.data).trim().slice(0, 300)); return; }
+  if (d.action !== 'stdOut') return;
+  ocrBuf += d.data; const lines = ocrBuf.split(/\r?\n/); ocrBuf = lines.pop();
+  for (const l of lines.map(x => x.trim()).filter(Boolean)) {
+    if (l === 'OCRREADY') dbg('Lector de firmas listo');
+    else if (l.startsWith('OCRERR')) { dbg('OCR: ' + l.slice(7)); diag('Lector de firmas: ' + l.slice(7)); }
+    else if (l.startsWith('OCR ')) ocrNums(l.slice(4).split(/\s+/).map(Number));
+  }
+}
+function ocrNums(nums) {
+  const now = Date.now(), L = [];
+  for (const N of [...new Set(nums)]) {
+    const R = sigLookup(N); if (!R.length) continue;
+    const fresh = !ocrSeen[N] || now - ocrSeen[N] > 20000; ocrSeen[N] = now;
+    L.push({N, R, fresh});
+  }
+  if (!L.length || !L.some(x => x.fresh)) return;
+  const lines = L.slice(0, 4).map(({N, R}) => sigTxt(N, R[0]) + (R[1] ? '  · o ' + (R[1].k > 1 ? R[1].k + '×' : '') + R[1].name : ''));
+  if (L.length === 1 && L[0].R.length === 1 && L[0].R[0].extra) lines.push('también puede llevar: ' + L[0].R[0].extra);
+  holoM(lines, 8);
+  const f = L.find(x => x.fresh); logE({f: lines[0], conf: 1, st: 'info', id: 'firma'});
+  if (ST.ocrVoz) sigClip(f.N);
+}
 let recPts = null, recApp = null;
 /* Apps del mobiGlas: el juego no tiene tecla para cada una, así que abro el mobiGlas y hago clic donde me enseñaste */
 const APPS = {contratos: 'Contratos', naves: 'Naves (gestión y equipamiento)', personal: 'Equipamiento personal', diario: 'Diario', comercio: 'Comercio', finanzas: 'Cartera', contactos: 'Contactos', inicio: 'Inicio del mobiGlas'};
@@ -460,6 +561,8 @@ const normTxt = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u
 function renderMin() {
   const el = $c('#copMin'); if (!el) return;
   const q = normTxt(minQ);
+  const NQ = /^\d{4,6}$/.test(q.trim()) ? +q.trim() : 0;
+  if (NQ) { const R = sigLookup(NQ); el.innerHTML = R.length ? `<div class="tbl" style="margin-top:8px">${R.slice(0, 5).map(r => `<div><span>${r.k > 1 ? r.k + ' rocas de ' + r.s : 'Una roca'}</span><span><b>${esc(r.name)}</b>${r.extra ? '<br><span class="note">puede llevar: ' + esc(r.extra) + '</span>' : ''}</span></div>`).join('')}</div>` : '<p class="note">Ninguna roca da esa firma (ni sumando hasta 20 rocas iguales).</p>'; return; }
   const L = MIN.min.filter(m => minSel ? m.n === minSel : q && (normTxt(m.n).includes(q) || (m.a || []).some(a => normTxt(a).includes(q))));
   if (!L.length) { el.innerHTML = q ? '<p class="note">No encuentro ese mineral.</p>' : ''; return; }
   el.innerHTML = L.slice(0, 4).map(m => {
@@ -642,8 +745,16 @@ function render() {
     <label class="ck"><input type="checkbox" id="copAvisos" ${ST.avisos !== 0 ? 'checked' : ''}> Avisarme por voz de lo que pasa (contrato aceptado, armisticio, espacio vigilado…)</label></div>` : ''}
   <div class="card"><h2>Minería: señales de las rocas</h2>
     <p class="note">Datos del juego (${esc(MIN.ver || '')}). Pregunta por voz «¿qué señal da el stileron?» o búscalo aquí. En el escáner, un grupo de rocas suma su señal: 2 rocas = el doble, 3 = el triple…</p>
-    <input id="copMinQ" placeholder="Mineral (stileron, cuantanium, oro…)" value="${esc(minQ)}" style="width:100%">
-    <div id="copMin"></div></div>
+    <input id="copMinQ" placeholder="Mineral o firma (stileron, oro, 3200, 6370…)" value="${esc(minQ)}" style="width:100%">
+    <div id="copMin"></div>
+    ${app ? `<h3 style="margin-top:14px">Aviso de firmas encima del juego</h3>
+    <p class="note">Cuando escaneas, el copiloto te dice qué roca es cada firma (3200 → Savrilium, 6370 → 2 × Stileron). Por voz: «señal tres mil doscientos». Y si activas la lectura de pantalla, lee los números del escáner solo, con el OCR de Windows (como una captura de OBS: no toca el juego ni su memoria). El juego debe ir en «ventana sin bordes».</p>
+    <label class="ck"><input type="checkbox" id="copOcr" ${ST.ocr ? 'checked' : ''}> Leer las firmas de la pantalla automáticamente${ocr ? ' <span class="ok">(leyendo)</span>' : ''}</label>
+    <label class="ck"><input type="checkbox" id="copOcrVoz" ${ST.ocrVoz ? 'checked' : ''}> Decir también el mineral en voz</label>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label>Dónde sale el aviso <select id="copMinPos">${[['bl', 'Abajo a la izquierda'], ['br', 'Abajo a la derecha'], ['tl', 'Arriba a la izquierda'], ['tr', 'Arriba a la derecha'], ['tc', 'Arriba en el centro']].map(([v, l]) => `<option value="${v}" ${(ST.minPos || 'bl') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <button class="btn" id="copSigT">Probar aviso</button></div>
+    <p class="note" style="margin-top:8px">Zona de la pantalla donde mirar (en %; por defecto el centro, donde salen las firmas de las rocas):</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${[['x', 'Desde la izquierda'], ['y', 'Desde arriba'], ['w', 'Ancho'], ['h', 'Alto']].map(([k, l]) => `<label>${l} <input type="number" data-zona="${k}" min="0" max="100" step="1" value="${Object.assign({x: 20, y: 12, w: 60, h: 70}, ST.ocrZona)[k]}" style="width:64px"></label>`).join('')}</div>` : ''}</div>
   ${app ? `<div class="card"><h2>Rutas en el mapa estelar</h2>
     <p class="note">Para «créame una ruta hasta Levski» el copiloto abre el mapa (${esc(bonito(keyOf({a: 'v_starmap'}).k))}), busca el destino y fija la ruta con el ratón. Como depende de tu pantalla, enséñaselo una vez: pulsa «Enseñar la ruta», ve al juego y crea una ruta a mano (clic en buscar, en el resultado y en «Fijar ruta»). Graba esos 3 clics. Si prefieres, puedes calibrar cada punto con los otros botones (deja el ratón encima 5 segundos).</p>
     <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="copRutaRec">${recPts ? 'Grabando clics…' : 'Enseñar la ruta'}</button>${RPTS.map(([k, l]) => `<button class="btn" data-cal="${k}">${(ST.ruta || {})[k] ? '✔ ' : ''}${esc(l[0].toUpperCase() + l.slice(1))}</button>`).join('')}</div>
@@ -788,6 +899,7 @@ function bindUI() {
     else if (t.dataset.cal) calibrar(t.dataset.cal, t);
     else if (t.id === 'copRutaRec') ensenarRuta();
     else if (t.dataset.app) ensenarClic(t.dataset.app);
+    else if (t.id === 'copSigT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoMCfg(); holoM([...sigLines(3200), ...sigLines(6370).slice(0, 1)], 8); } }
     else if (t.id === 'copAsig') { t.disabled = true; await asignarTeclas(); t.disabled = false; }
     else if (t.id === 'copHoloT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoCfg(); holo(['Copiloto en línea', 'Así verás las órdenes encima del juego', 'Juego en «ventana sin bordes»'], 6); } }
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
@@ -818,6 +930,10 @@ function bindUI() {
     if (e.target.id === 'copMotor') { ST.motor = e.target.value; save(); if (helper) { send('VOSK ' + (ST.motor === 'windows' ? 'off' : VOSK_URL)); if (ST.motor === 'windows') voskOk = false; startListen(); } render(); return; }
     if (e.target.id === 'copRutaEsp') { ST.ruta = Object.assign({}, ST.ruta, {espera: Math.max(500, Math.min(8000, +e.target.value || 2000))}); save(); if (listening) startListen(); return; }
     if (e.target.id === 'copMobiEsp') { ST.mobiEspera = Math.max(500, Math.min(6000, +e.target.value || 1600)); save(); if (listening) startListen(); return; }
+    if (e.target.id === 'copOcr') { ST.ocr = e.target.checked ? 1 : 0; save(); if (ST.ocr) { if (!helper) setStatus('Activa el copiloto para que lea las firmas.', 'warn'); else await startOcr(); } else stopOcr(); render(); return; }
+    if (e.target.id === 'copOcrVoz') { ST.ocrVoz = e.target.checked ? 1 : 0; save(); return; }
+    if (e.target.id === 'copMinPos') { ST.minPos = e.target.value; save(); holoMCfg(); holoM(['3200 · Savrilium', 'Aquí saldrán las firmas'], 5); return; }
+    if (e.target.dataset && e.target.dataset.zona) { ST.ocrZona = Object.assign({x: 20, y: 12, w: 60, h: 70}, ST.ocrZona, {[e.target.dataset.zona]: Math.max(0, Math.min(100, +e.target.value || 0))}); save(); if (ocr) { stopOcr(); await startOcr(); } return; }
     if (e.target.id === 'copAvisos') { ST.avisos = e.target.checked ? 1 : 0; save(); return; }
     if (e.target.id === 'copHolo') { ST.holo = e.target.checked ? 1 : 0; save(); if (!ST.holo) send('HOLOOFF'); return; }
     if (e.target.id === 'copHoloPos' || e.target.id === 'copHoloTam') { ST[e.target.id === 'copHoloPos' ? 'holoPos' : 'holoTam'] = e.target.id === 'copHoloPos' ? e.target.value : +e.target.value; save(); holoCfg(); holo(['Holograma aquí', 'Así lo verás encima del juego'], 4); return; }
@@ -842,6 +958,6 @@ window.Copiloto = {
     }
     render();
   },
-  _test: {table: () => atob(table()), helperLine, startListen, parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
+  _test: {table: () => atob(table()), helperLine, numsEs, sigLines, sigLookup: n => sigLookup(n).map(r => r.k + 'x' + r.s + ' ' + r.name), startListen, parseKey, steps, validKey, parseActionmaps, keyOf: id => keyOf(cmdById(id)), setUser, heard: (f, conf) => heard(PHR.find(p => p.f === f) || {f, id: (allCmds().find(c => c.f.includes(f)) || {}).id}, conf)}
 };
 })();

@@ -339,6 +339,10 @@ public static class ProteoCopiloto {
                 if (m < 0) { Snd(sndNoEntiendo); res = "nomin"; Out("NOMIN " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curText))); }
                 else { Snd(mClip[m]); res = "info"; Out("INFO " + Convert.ToBase64String(Encoding.UTF8.GetBytes(mName[m]))); }
             }
+            else if (ok && !paused && ty == "cmd" && n < tRep.Length && tRep[n] == "num") {
+                string sn = Second("num"); res = "info";
+                Out("SIGQ " + Convert.ToBase64String(Encoding.UTF8.GetBytes(sn)) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curText)) + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(curGram)));
+            }
             else if (ok && !paused && ty == "cmd") {
                 string stp = WithNum(n, num);
                 if (stp.Contains("{DEST}")) {
@@ -525,10 +529,14 @@ public static class ProteoCopiloto {
         }
         return best;
     }
+    // Palabras de numeros grandes ("tres mil doscientos setenta"): para "senal 3200" no cuentan como palabras de mas
+    static readonly HashSet<string> NUMW = new HashSet<string>("cero un uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veinti veintiuno veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve treinta cuarenta cincuenta sesenta setenta ochenta noventa cien ciento doscientos trescientos cuatrocientos quinientos seiscientos setecientos ochocientos novecientos mil y".Split(' '));
+    static bool IsNumWord(string w) { if (NUMW.Contains(w) || NUMW.Contains(w + "s")) return true; foreach (char ch in w) if (!char.IsDigit(ch)) return false; return w.Length > 0; }
     static float Score(int i, HashSet<string> said, HashSet<string> saidNoNum) {
         HashSet<string> s = HasNumCmd(i) ? saidNoNum : said; HashSet<string> f = vSet[i];
         if (i < tRep.Length && tRep[i] == "dest") { s = new HashSet<string>(s); s.ExceptWith(dWords); }
         if (i < tRep.Length && tRep[i] == "min") { s = new HashSet<string>(s); s.ExceptWith(mWords); }
+        if (i < tRep.Length && tRep[i] == "num") { s = new HashSet<string>(s); s.RemoveWhere(IsNumWord); }
         if (f.Count == 0 || s.Count == 0) return 0;
         int hit = 0; foreach (string w in f) foreach (string x in s) if (WM(w, x)) { hit++; break; }
         int extra = 0; foreach (string x in s) { if (x == "copiloto" && !f.Contains("copiloto")) continue; bool k = false; foreach (string w in f) if (WM(w, x)) { k = true; break; } if (!k) extra++; }
@@ -567,7 +575,7 @@ public static class ProteoCopiloto {
     static void BuildEarly() {
         vEarly = new bool[vSet.Length];
         for (int i = 0; i < vSet.Length; i++) {
-            bool ok = vSet[i].Count > 0 && !HasNumCmd(i);
+            bool ok = vSet[i].Count > 0 && !HasNumCmd(i) && !(i < tRep.Length && (tRep[i] == "num" || tRep[i] == "min" || tRep[i] == "dest"));
             for (int j = 0; j < vSet.Length && ok; j++) if (j != i && vSet[j].Count > vSet[i].Count && vSet[j].IsSupersetOf(vSet[i])) ok = false;
             vEarly[i] = ok;
         }
@@ -622,10 +630,13 @@ public static class ProteoCopiloto {
         for (int i = 0; i < n; i++) if (i < tRep.Length && (tRep[i] == "dest" || tRep[i] == "min")) foreach (string w in Regex.Split(phrases[i].ToLowerInvariant(), "[^\\p{L}\\p{N}]+")) { intent.Add(w); intentW.Add(Norm(w)); }
         List<string> dv = new List<string>(intent); dv.AddRange(dRaw); recDest = Narrow(dv);
         List<string> mv = new List<string>(intent); mv.AddRange(mRaw); recMin = Narrow(mv);
+        List<string> nv = new List<string>(); for (int i = 0; i < n; i++) if (i < tRep.Length && tRep[i] == "num") foreach (string w in Regex.Split(phrases[i].ToLowerInvariant(), "[^\\p{L}\\p{N}]+")) nv.Add(w);
+        foreach (string w in "cero un uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince diecis\u00e9is diecisiete dieciocho diecinueve veinte veintiuno veintid\u00f3s veintitr\u00e9s veinticuatro veinticinco veintis\u00e9is veintisiete veintiocho veintinueve treinta cuarenta cincuenta sesenta setenta ochenta noventa cien ciento doscientos trescientos cuatrocientos quinientos seiscientos setecientos ochocientos novecientos mil y".Split(' ')) nv.Add(w);
+        recNum = Narrow(nv);
     }
     static string vLastG, vLastP = "", vDone; static int vSame;
     // Segunda escucha: el mismo audio con un vocabulario solo de nombres (destinos o minerales); acierta mucho mas que el libre
-    static List<byte[]> utt = new List<byte[]>(); static IntPtr recDest = IntPtr.Zero, recMin = IntPtr.Zero;
+    static List<byte[]> utt = new List<byte[]>(); static IntPtr recDest = IntPtr.Zero, recMin = IntPtr.Zero, recNum = IntPtr.Zero;
     static IntPtr Narrow(IEnumerable<string> words) {
         StringBuilder g = new StringBuilder("[");
         HashSet<string> seen = new HashSet<string>();
@@ -634,7 +645,7 @@ public static class ProteoCopiloto {
         return Vosk.vosk_recognizer_new_grm(Vosk.model, 16000f, Vosk.U(g.ToString()));
     }
     static string Second(string kind) {
-        IntPtr r = kind == "dest" ? recDest : recMin; if (r == IntPtr.Zero) return "";
+        IntPtr r = kind == "dest" ? recDest : kind == "num" ? recNum : recMin; if (r == IntPtr.Zero) return "";
         Vosk.vosk_recognizer_reset(r);
         foreach (byte[] b in utt) Vosk.vosk_recognizer_accept_waveform(r, b, b.Length);
         string t = Norm(Vosk.Txt(Vosk.vosk_recognizer_final_result(r)).Replace("[unk]", " "));
@@ -871,7 +882,7 @@ public class HoloForm : System.Windows.Forms.Form {
     }
     protected override bool ShowWithoutActivation { get { return true; } }
 }
-public static class Holo {
+public class HoloWin {
     [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
     [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
@@ -884,14 +895,15 @@ public static class Holo {
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-    static HoloForm form; static Thread th; static readonly object lk = new object();
-    static string[] lines = new string[0]; static DateTime until = DateTime.MinValue, shown = DateTime.MinValue;
-    static string corner = "tr"; static float scale = 1f; static bool visible = false; static Random rnd = new Random();
-    public static void Start() {
+    HoloForm form; Thread th; readonly object lk = new object();
+    string[] lines = new string[0]; DateTime until = DateTime.MinValue, shown = DateTime.MinValue;
+    string corner = "tr"; float scale = 1f; bool visible = false; Random rnd = new Random();
+    public HoloWin(string c) { corner = c; }
+    public void Start() {
         if (th != null) return;
         th = new Thread(Run); th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
     }
-    static void Run() {
+    void Run() {
         try {
             try { SetProcessDPIAware(); } catch { }
             form = new HoloForm();
@@ -902,16 +914,16 @@ public static class Holo {
             System.Windows.Forms.Application.Run(form);
         } catch (Exception e) { ProteoCopiloto.Say("ERR holo " + e.Message); }
     }
-    public static void Config(string c, string sc) {
+    public void Config(string c, string sc) {
         lock (lk) { corner = c; float v; if (float.TryParse(sc, NumberStyles.Float, CultureInfo.InvariantCulture, out v)) scale = Math.Max(0.6f, Math.Min(2f, v)); }
     }
-    public static void Show(int secs, string b64) {
+    public void Show(int secs, string b64) {
         Start();
         string t = ""; try { t = Encoding.UTF8.GetString(Convert.FromBase64String(b64)); } catch { }
         lock (lk) { lines = t.Split('\n'); until = DateTime.Now.AddSeconds(Math.Max(1, secs)); shown = DateTime.Now; }
     }
-    public static void Hide() { lock (lk) { until = DateTime.MinValue; } }
-    static void Tick() {
+    public void Hide() { lock (lk) { until = DateTime.MinValue; } }
+    void Tick() {
         string[] ls; DateTime u, sh; string cor; float k;
         lock (lk) { ls = lines; u = until; sh = shown; cor = corner; k = scale; }
         double left = (u - DateTime.Now).TotalMilliseconds;
@@ -921,7 +933,7 @@ public static class Holo {
         a *= 0.92f + (float)rnd.NextDouble() * 0.08f; // parpadeo de holograma
         Draw(ls, a, cor, k, inMs); visible = true;
     }
-    static void Draw(string[] ls, float alpha, string cor, float k, double t) {
+    void Draw(string[] ls, float alpha, string cor, float k, double t) {
         using (System.Drawing.Bitmap bmp = Render(ls, k, t)) Push(bmp, alpha, cor, k);
     }
     public static System.Drawing.Bitmap Render(string[] ls, float k, double t) {
@@ -969,7 +981,7 @@ public static class Holo {
             for (int dx = -2; dx <= 2; dx += 2) for (int dy = -2; dy <= 2; dy += 2) if (dx != 0 || dy != 0) g.DrawString(s, f, gl, x + dx, y + dy);
         using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(a, c))) g.DrawString(s, f, b, x, y);
     }
-    static void Push(System.Drawing.Bitmap bmp, float alpha, string cor, float k) {
+    void Push(System.Drawing.Bitmap bmp, float alpha, string cor, float k) {
         System.Drawing.Rectangle sc = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
         int m = (int)(28 * k), x = sc.Right - bmp.Width - m, y = sc.Top + (int)(sc.Height * 0.16);
         if (cor == "tl" || cor == "bl") x = sc.Left + m;
@@ -989,6 +1001,14 @@ public static class Holo {
     }
 }
 
+// Dos hologramas: 0 = ordenes y avisos, 1 = senales de mineria (cada uno en su esquina)
+public static class Holo {
+    static readonly HoloWin[] w = { new HoloWin("tr"), new HoloWin("bl") };
+    public static void Show(int ch, int secs, string b64) { w[ch & 1].Show(secs, b64); }
+    public static void Config(int ch, string c, string sc) { w[ch & 1].Config(c, sc); }
+    public static void Hide(int ch) { w[ch & 1].Hide(); }
+    public static System.Drawing.Bitmap Render(string[] ls, float k, double t) { return HoloWin.Render(ls, k, t); }
+}
 '@
 try {
     Add-Type -TypeDefinition $src -ReferencedAssemblies System.Speech, System.IO.Compression, System.IO.Compression.FileSystem, System.Windows.Forms, System.Drawing
@@ -1020,9 +1040,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'CURSOR' { [Console]::Out.WriteLine([ProteoCopiloto]::Cursor()) }
             'RECCLICKS' { [Console]::Out.WriteLine([ProteoCopiloto]::RecClicks([int]$p[1])) }
             'RECSTOP' { [ProteoCopiloto]::RecStop() }
-            'HOLO' { [Holo]::Show([int]$p[1], $p[2]) }
-            'HOLOCFG' { [Holo]::Config($p[1], $p[2]) }
-            'HOLOOFF' { [Holo]::Hide() }
+            'HOLO' { [Holo]::Show(0, [int]$p[1], $p[2]) }
+            'HOLOM' { [Holo]::Show(1, [int]$p[1], $p[2]) }
+            'HOLOCFG' { [Holo]::Config(0, $p[1], $p[2]) }
+            'HOLOMCFG' { [Holo]::Config(1, $p[1], $p[2]) }
+            'HOLOOFF' { [Holo]::Hide(0); [Holo]::Hide(1) }
             'PLAY' { [ProteoCopiloto]::PlayFile((($p[1..($p.Length - 1)]) -join ' ')) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }

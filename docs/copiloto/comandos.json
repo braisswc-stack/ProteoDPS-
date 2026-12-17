@@ -37,7 +37,9 @@
   "evt_noarm": "Fuera del armisticio. Ojo.",
   "evt_vig": "Espacio vigilado.",
   "evt_novig": "Sin vigilancia. Cuidado ahí fuera.",
-  "evt_obj": "Nuevo objetivo."
+  "evt_obj": "Nuevo objetivo.",
+  "nosig": "No conozco esa firma. Dímela otra vez.",
+  "sigocr": "Leyendo las firmas del escáner."
  },
  "comandos": [
   {
@@ -1413,6 +1415,28 @@
    ],
    "a": "",
    "info": "min",
+   "r": ""
+  },
+  {
+   "id": "firma",
+   "c": "Minería",
+   "f": [
+    "señal",
+    "firma",
+    "qué es la señal",
+    "qué roca es",
+    "qué mineral es",
+    "qué es esta roca",
+    "identifica la señal",
+    "identifica la firma",
+    "qué es la firma",
+    "lectura",
+    "tengo una señal",
+    "tengo una firma",
+    "qué hay en la señal"
+   ],
+   "a": "",
+   "info": "num",
    "r": ""
   }
  ],
