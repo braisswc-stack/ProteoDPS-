@@ -108,10 +108,15 @@ function parseActionmaps(xml) {
   const prof = doc.querySelector('ActionProfiles');
   return {map: out, perfil: prof ? prof.getAttribute('profileName') : ''};
 }
+/* El juego reescribe actionmaps.xml mientras juegas (multitool, asientos, perfiles…) aunque no cambies nada:
+   solo cuenta como cambio si las teclas son otras. Devuelve si han cambiado. */
+let USERSIG = '';
 function setUser(xml, origen) {
-  const r = parseActionmaps(xml);
-  USER = r.map; AMINFO = {n: Object.keys(r.map).length, origen, perfil: r.perfil, cuando: new Date()};
-  if (listening) startListen();
+  const r = parseActionmaps(xml), sig = JSON.stringify(Object.entries(r.map).sort());
+  const changed = sig !== USERSIG; USERSIG = sig;
+  USER = r.map; AMINFO = {n: Object.keys(r.map).length, origen, perfil: r.perfil, cuando: changed || !(AMINFO && AMINFO.cuando) ? new Date() : AMINFO.cuando};
+  if (changed && listening) startListen();
+  return changed;
 }
 const SEP = () => NL_OS_() === 'Windows' ? '\\' : '/';
 async function candidates() {
@@ -209,11 +214,13 @@ async function readGame(silent) {
     try { const man = JSON.parse(await Neutralino.filesystem.readFile(dir + SEP() + 'build_manifest.id')); GAMEVER = (man.Data && (man.Data.Branch + ' · ' + man.Data.RequestedP4ChangeNum)) || ''; } catch (e) {}
   }
   const st = am && await exists(am);
-  if (!st) { AMINFO = {n: 0, origen: dir ? 'Sin cambios tuyos: se usan los controles de serie' : '', falta: !dir}; amMtime = 0; return; }
+  if (!st) { USERSIG = ''; AMINFO = {n: 0, origen: dir ? 'Sin cambios tuyos: se usan los controles de serie' : '', falta: !dir}; amMtime = 0; return; }
   if (st.modifiedAt === amMtime) return;
   amMtime = st.modifiedAt;
-  setUser(await Neutralino.filesystem.readFile(am), am);
-  if (!silent) say('controles');
+  const changed = setUser(await Neutralino.filesystem.readFile(am), am);
+  if (!changed) return;
+  // Sin voz: con el juego abierto interrumpía en plena misión. Queda escrito en el estado.
+  if (!silent) { dbg('Controles actualizados desde actionmaps.xml'); setStatus('Controles actualizados: he leído tus nuevas teclas del juego.', 'ok'); }
   render();
 }
 function watch() {
@@ -259,7 +266,7 @@ function onHelper(e) {
   if (!helper || d.id !== helper.id) return;
   if (d.action === 'exit') dbg('✖ el ayudante terminó (código ' + d.data + ')');
   else if (d.action === 'stdErr') dbg('⚠ ' + String(d.data).trim().slice(0, 400));
-  if (d.action === 'exit') { helper = null; listening = false; stopOcr(); setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
+  if (d.action === 'exit') { helper = null; listening = false; holaDicho = false; stopOcr(); setStatus('El ayudante se ha cerrado. Pulsa «Activar» para reiniciarlo.', 'bad'); render(); return; }
   if (d.action !== 'stdOut' && d.action !== 'stdErr') return;
   hbuf += d.data; const lines = hbuf.split(/\r?\n/); hbuf = lines.pop();
   lines.forEach(l => helperLine(l.trim()));
@@ -269,7 +276,7 @@ function helperLine(l) {
   if (l.startsWith('LEVEL ')) { const n = +l.split(' ')[1]; if (n > dbgLvl) dbgLvl = n; } else dbg('← ' + l.slice(0, 200));
   const [t, a, b, c] = l.split(' ');
   if (t === 'READY') { clearTimeout(bootT); if (NL_OS_() === 'Windows') { send('DEVICES'); holoCfg(); holoMCfg(); startOcr(); sendShips(); logWatch(); sendDest(); sendMin(); if (ST.motor !== 'windows') send('VOSK ' + VOSK_URL); startListen(); } else setStatus('Linux: las teclas funcionan con xdotool. El reconocimiento de voz aún no está disponible en Linux; lanza las órdenes desde la lista.', 'warn'); }
-  else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); say('hola'); render(); lvlWatch(); }
+  else if (t === 'LISTENING') { clearTimeout(bootT); listening = true; maxLvl = 0; setStatus('Escuchando (' + a + ', ' + (b || '?') + ' frases). Prueba a decir «luces». Mira la barra del micrófono: debe moverse al hablar.', 'ok'); if (!holaDicho) { holaDicho = true; say('hola'); } render(); lvlWatch(); }
   else if (t === 'LEVEL') level(+a);
   else if (t === 'INFO' || t === 'NOMIN') { const d64 = x => { try { return new TextDecoder().decode(Uint8Array.from(atob(x || ''), ch => ch.charCodeAt(0))); } catch (e) { return ''; } }; if (t === 'INFO') { const m = MIN.min.find(x => x.n === d64(a)); logE({f: m ? m.frase : d64(a), conf: 1, st: 'info', m}); minSel = d64(a); renderMin(); } else diag('No sé qué mineral es «' + d64(a) + '». Di por ejemplo «qué señal da el stileron».'); }
   else if (t === 'CURSOR') { if (calWait) calWait([+a, +b]); }
@@ -893,7 +900,7 @@ function bindUI() {
   root.addEventListener('click', async e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'copOn') activate();
-    else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; setStatus('Copiloto apagada.', 'note'); render(); }
+    else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; holaDicho = false; setStatus('Copiloto apagada.', 'note'); render(); }
     else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
     else if (t.id === 'copVA') exportVA(t);
     else if (t.dataset.cal) calibrar(t.dataset.cal, t);
@@ -957,6 +964,7 @@ async function otrasCopias() {
     if (pids.length) diag('Hay ' + (pids.length === 1 ? 'otra copia' : pids.length + ' copias más') + ' de ProteoDPS abierta' + (pids.length === 1 ? '' : 's') + '. Ciérralas (o finalízalas en el Administrador de tareas): si no, el copiloto puede fallar con «NE_CL_IVCTOKN».');
   } catch (e) {}
 }
+let holaDicho = false; // «Copiloto en línea» solo al activarlo, no cada vez que se reinicia la escucha
 let inited = false;
 window.Copiloto = {
   async render() {
