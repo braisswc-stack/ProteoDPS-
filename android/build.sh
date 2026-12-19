@@ -10,7 +10,7 @@ BT=$(ls -d $SDK/build-tools/* | sort -V | tail -1); export PATH=$BT:$PATH
 JAR=$SDK/platforms/android-23/android.jar
 KS_PASS=${KS_PASS:?Pon la contraseña del keystore en KS_PASS}
 rm -rf build assets && mkdir -p build/obj assets/www
-cp ../docs/index.html ../docs/data.json assets/www/
+cp ../docs/index.html ../docs/data.json ../docs/fotos.json assets/www/
 cp -r ../docs/logos assets/www/logos
 javac -source 8 -target 8 -nowarn -bootclasspath "$JAR" -d build/obj src/com/fanapps/dpscalc/*.java
 ${DX:-$BT/dx} --dex --output=build/classes.dex build/obj
