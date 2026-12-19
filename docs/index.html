@@ -706,17 +706,19 @@ const PLC={weapons:'Armas',armour:'Armadura',ammo:'Munición',attachments:'Acces
 const plCat=c=>c.split('/').filter((x,i,a)=>!(i===0&&a.length>1&&(x==='fpsgear'||x==='vehiclegear'))).map(x=>/^size(\d)$/.test(x)?'S'+x.slice(4):PLC[x]||x).join(' · ');
 const plTime=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1).replace('.0','')+' h';
 const plScu=q=>q>=1?(+q.toFixed(2))+' SCU':Math.round(q*100)+' cSCU';
-const GRP={mano:'a mano',roc:'con ROC',nave:'con nave'};
+const GRP={mano:'a mano con multiherramienta',roc:'con ROC',nave:'con nave'};
 function loadPlanos(){return PLp||(PLp=fetch('planos.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{PL=j;
   for(const b of j.bp){const ms=new Set();const walk=n=>{if(Array.isArray(n))ms.add(j.res[n[0]]);else if(n.o)n.o.forEach(walk)};
     b[4].forEach(t=>{const r=j.rec[t];r.c.forEach(walk);r.op.forEach(walk)});
     b.txt=(b[0]+' '+plCat(j.cat[b[1]])+' '+[...ms].join(' ')+' '+b[5].map(s=>j.mis[s[0]].join(' ')).join(' ')).toLowerCase()}
   return j}))}
-function plMine(i){const m=PL.mine[PL.rb[i]];if(!m||!m.length)return '<div class="zs">No se mina: se consigue de otra forma (comprándolo, reciclando o como recompensa).</div>';
-  return `<details class="mn"><summary>Dónde minarlo (${m.length} ${m.length>1?'tipos de roca':'tipo de roca'})</summary>${m.map(([rn,mn,mx,pr,zs])=>`<div style="margin-top:6px"><b>${esc(rn)}</b> <span class="alt">· ${+mn.toFixed(1)}–${+mx.toFixed(1)} % de la roca${pr<1?` · aparece en el ${Math.round(pr*100)} % de las rocas`:''}</span>
+const plBase=n=>String(n).toLowerCase().replace(/\((ore|raw|r)\)/g,'').replace(/\b(ore|raw)\b/g,'').replace('pressurized','').replace('quantainium','quantanium').trim();
+function plMine(i,key){const m=PL.mine[key||PL.rb[i]];if(!m||!m.length)return '<div class="zs">No se mina: se consigue de otra forma (comprándolo, reciclando o como recompensa).</div>';
+  return `<details class="mn"><summary>Dónde minarlo (${m.length} ${m.length>1?'tipos de roca':'tipo de roca'})</summary>${m.map(([rn,mn,mx,pr,zs])=>`<div style="margin-top:6px">Roca <b>${esc(rn)}</b> <span class="alt">· trae ${+mn.toFixed(1)}–${+mx.toFixed(1)} % de este material${pr<1?` · aparece en el ${Math.round(pr*100)} % de las rocas`:''}</span>
     <div class="zs">${zs.map(([z,g,p])=>`${esc(z)} <span class="alt">(${GRP[g]||esc(g)}, ${+p.toFixed(1)} % de las rocas)</span>`).join('<br>')}</div></div>`).join('')}</details>`}
 function plCost(n,lvl){if(Array.isArray(n))return `<tr><td>${esc(PL.res[n[0]])}${n[2]?` <span class="alt">· calidad mín. ${n[2]}</span>`:''}${plMine(n[0])}</td><td class="n">${plScu(n[1])}</td></tr>`;
-  if(n.i)return `<tr><td>${esc(n.i)} <span class="alt">(objeto)</span></td><td class="n">×${n.q}</td></tr>`;
+  if(n.i){const k=plBase(n.i);if(PL.mine[k])return `<tr><td>${esc(n.i)} <span class="alt">(gema/mineral en unidades)</span>${plMine(-1,k)}</td><td class="n">×${n.q}</td></tr>`;
+    return `<tr><td>${esc(n.i)} <span class="alt">(objeto)</span></td><td class="n">×${n.q}</td></tr>`}
   const kids=n.o.map(x=>plCost(x,lvl+1)).join('');
   if(lvl===0&&n.k>=n.o.length)return kids;
   const alt=n.o.length>1&&n.k<n.o.length;
