@@ -43,6 +43,7 @@ section{display:none}section.on{display:block}
 .thumb{width:72px;aspect-ratio:16/10;border-radius:8px;background:#0b1215 center/cover;flex:none}
 .big{font-size:clamp(48px,14vw,76px);line-height:1;font-weight:700;color:var(--acc)}
 .big small{font-size:18px;color:var(--mut);font-weight:500;margin-left:6px}
+.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 0}.split div{background:var(--pan2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}.split b{display:block;font:700 20px Oxanium,sans-serif}.split span{font-size:12px;color:var(--mut)}.split .off b{color:var(--mut)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
 .stats div{background:var(--pan2);border-radius:10px;padding:8px 10px}
 .stats b{display:block;font:600 20px Oxanium,sans-serif}
@@ -196,6 +197,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
         <div class="seg" id="mode"><button data-m="b">Ráfaga</button><button data-m="s">Sostenido</button></div>
       </div>
       <div class="big num" id="dps">0</div>
+      <div class="split" id="split"></div>
       <div class="stats">
         <div><b id="alpha">0</b><span>Daño por ráfaga</span></div>
         <div><b id="ttk1">–</b><span id="ttk1L">TTK</span></div>
@@ -525,12 +527,13 @@ let WMAP=new Map();
 const reW=()=>{WMAP=new Map(allW().map(w=>[w.id,w]))};
 const wById=id=>WMAP.get(id);
 const dps=(w,m=S.mode)=>!w?0:m==='s'?(w.sus??w.dps):w.dps;
-const active=h=>S.tur||h.k!=='T';
+const sinPiloto=()=>!S.hps.some(h=>h.k!=='T'&&fits(wById(h.w),h));
+const active=h=>S.tur||h.k!=='T'||sinPiloto();
 const fits=(w,h)=>{if(!w)return false;const mn=h.mn??h.s,rq=h.rq||[];if(w.s<mn||w.s>h.s)return false;return rq.length?!!w.lk&&rq.includes(w.lk):!w.lk};
 
-function totals(hps){
+function totals(hps,f=active){
   const o={dps:0,alpha:0,E:0,P:0,D:0,ammo:Infinity};
-  for(const h of hps){if(!active(h))continue;const w=wById(h.w);if(!fits(w,h))continue;
+  for(const h of hps){if(!f(h))continue;const w=wById(h.w);if(!fits(w,h))continue;
     const d=dps(w),a=w.a||1;o.dps+=d;o.alpha+=w.a;
     if(!w.a){o[w.t]+=d;continue}
     o.E+=d*(w.aE??(w.t==='E'?a:0))/a;o.P+=d*((w.aP??(w.t==='P'?a:0))+(w.aT||0))/a;o.D+=d*(w.aD??(w.t==='D'?a:0))/a;
@@ -600,6 +603,10 @@ function renderBuild(){
   document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
   $('#dpsLab').textContent=S.mode==='s'?'DPS sostenido (con calor y condensador)':'DPS en ráfaga (máximo)';
   $('#dps').innerHTML=fmt(o.dps)+'<small>DPS</small>';
+  {const pi=totals(S.hps,h=>h.k!=='T'),tu=totals(S.hps,h=>h.k==='T'),nT=S.hps.filter(h=>h.k==='T').length,mt=mpTot();
+   $('#split').innerHTML=`<div><b>${fmt(pi.dps)}</b><span>Piloto · DPS</span></div>`+
+    `<div class="${S.tur||sinPiloto()?'':'off'}" title="${S.tur||sinPiloto()?'Sumadas al total':'No se suman al total (actívalo en «Sumar las torretas»)'}"><b>${nT?fmt(tu.dps):'–'}</b><span>Torretas · DPS${nT&&!S.tur&&!sinPiloto()?' (aparte)':''}</span></div>`+
+    `<div><b>${mt.n?fmt(mt.d):'–'}</b><span>Misiles · daño${mt.n?` (${mt.n})`:''}</span></div>`}
   $('#alpha').textContent=fmt(o.alpha);
   $('#ammo').textContent=isFinite(o.ammo)?tfmt(o.ammo):'∞';
   $('#ttk1').textContent=tfmt(k.t);$('#ttk1L').textContent='TTK vs '+S.t.n;
