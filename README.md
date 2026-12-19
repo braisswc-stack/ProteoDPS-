@@ -94,6 +94,7 @@ En el repositorio: **Settings → Pages → Build and deployment → Source: «D
 - `tools/modulos.py`: después del anterior, añade carga, tripulación y módulos (RSI Galaxy: de serie, carga, médico; Aegis Retaliator: delantero y trasero, con los lanzatorpedos del de ordenanza):
   `python3 -I tools/modulos.py RUTA/scunpacked-data docs/data.json`
 - `tools/fotos_wiki.py`: busca en la API de la [Star Citizen Wiki](https://api.star-citizen.wiki) la foto de cada nave y guarda los enlaces en `docs/fotos.json` (solo enlaces; las fotos se cargan desde la wiki). Si después falta alguna nave, la app la pide a la API ella sola. La imagen que sube el usuario tiene prioridad: `python3 tools/fotos_wiki.py`
+- `tools/planos_app.py`: genera `docs/planos.json` (pestaña **Planos**) a partir del volcado de planos sacado de los archivos del juego (`Data.p4k`, registros de `crafting`, `contracts`, `mining` y `harvestable`). Incluye los materiales de cada plano, las misiones que lo dan con su probabilidad y dónde se mina cada material: tipo de roca, porcentaje del material en la roca y porcentaje de rocas de ese tipo en cada zona.
 - Al publicar una versión nueva de la web, cambia `VER` en `docs/sw.js` para que los iPhone descarguen la actualización.
 
 ## Aviso

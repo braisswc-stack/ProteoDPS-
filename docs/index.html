@@ -137,6 +137,11 @@ nav a.on{color:var(--acc)}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.tag{font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid var(--line);color:var(--mut)}.tag.pl{color:#ffb36b;border-color:#6b4a2c}.tag.ig{color:var(--en);border-color:#2c566b}
 .cfg{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:14px;background:var(--pan2)}.cfg span{flex:1;min-width:0;font-size:14px}.cfg .btn{height:40px;padding:0 10px}
 textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--pan2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.pl{border:1px solid var(--line);border-radius:14px;background:var(--pan2);margin-bottom:8px}.pl>summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between}.pl>summary::-webkit-details-marker{display:none}
+.pl>summary small{display:block;color:var(--mut);font-size:12px;font-weight:400}.pl .in{padding:0 14px 12px}.pl h4{margin:12px 0 6px;font:600 14px Oxanium,sans-serif;color:var(--acc)}
+.pl table{width:100%;border-collapse:collapse;font-size:13px}.pl td{padding:4px 6px;border-top:1px solid var(--line);vertical-align:top}.pl td.n{text-align:right;white-space:nowrap}
+.pl .alt{color:var(--mut);font-size:12px}.pl details.mn{margin:4px 0 0}.pl details.mn summary{cursor:pointer;color:var(--en);font-size:12px}
+.pl .zs{font-size:12px;color:var(--mut);margin:2px 0 6px 10px}
 .empty{color:var(--mut);padding:18px 0;text-align:center}
 #load{padding:40px 0;text-align:center;color:var(--mut)}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
@@ -326,6 +331,17 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
 </section>
 
 <section id="v-copiloto"><div id="copRoot" style="display:contents"></div></section>
+<section id="v-planos">
+  <div class="card">
+    <h2 style="margin-top:0">Planos de crafteo</h2>
+    <p class="note" id="plNote" style="margin-top:0">Cargando planos…</p>
+    <input id="plQ" class="srch" type="search" placeholder="Buscar plano, material o misión" aria-label="Buscar planos">
+    <div class="chips" id="plF" style="margin-top:10px"></div>
+    <div class="chips" id="plS"></div>
+    <p class="note" id="plCount"></p>
+    <div id="plList"></div>
+  </div>
+</section>
 <section id="v-comparar">
   <div class="card">
     <h2>Comparar equipamientos</h2>
@@ -350,6 +366,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
   <a href="#hangar" data-v="hangar"><svg viewBox="0 0 24 24"><path d="M3 20V9l9-5 9 5v11M7 20v-6h10v6M7 17h10"/></svg>Hangar</a>
   <a href="#armas" data-v="armas"><svg viewBox="0 0 24 24"><path d="M3 12h13M16 8v8M19 10v4M3 9v6"/></svg>Armas</a>
   <a href="#comparar" data-v="comparar"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</a>
+  <a href="#planos" data-v="planos"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11M12 13h5M12 16h5"/></svg>Planos</a>
   <a href="#copiloto" data-v="copiloto" id="navCop" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Copiloto</a>
 </nav>
 
@@ -675,12 +692,65 @@ function loadCop(){return copP||(copP=(async()=>{
   }
   await loadScript('copiloto/copiloto.js');
 })())}
+// ---------- Planos de crafteo (datos del juego: tools/planos_app.py) ----------
+let PL=null,PLp=null,PLf='',PLs='',PLopen=new Set();
+const PLG=[['','Todo'],['fpsgear/weapons','Armas personales'],['fpsgear/armour','Armaduras y trajes'],['fpsgear/ammo','Munición'],['fpsgear/attachments','Accesorios'],['fpsgear/utility','Utilidad'],['vehiclegear/weapons','Armas de nave'],['vehiclegear','Componentes de nave'],['missionitems','Objetos de misión']];
+const PLC={weapons:'Armas',armour:'Armadura',ammo:'Munición',attachments:'Accesorios',utility:'Utilidad',launcher:'Lanzador',lmg:'Ametralladora',melee:'Cuerpo a cuerpo',pistol:'Pistola',rifle:'Fusil',shotgun:'Escopeta',smg:'Subfusil',sniper:'Francotirador',combat:'Combate',cosmonaut:'Cosmonauta',engineer:'Ingeniero',environment:'Entorno',explorer:'Explorador',flightsuit:'Traje de vuelo',hunter:'Cazador',medic:'Médico',miner:'Minero',racer:'Piloto de carreras',radiation:'Radiación',salvager:'Chatarrero',stealth:'Sigilo',undersuit:'Traje interior',heavy:'pesada',medium:'media',light:'ligera',ballistic:'Balística',electron:'Electrón',laser:'Láser',plasma:'Plasma',barrel:'Cañón',optics:'Miras',underbarrel:'Bajo cañón',cooler:'Refrigerador',mininglaser:'Láser de minería',powerplant:'Planta de energía',quantumdrive:'Motor cuántico',radar:'Radar',refuelling:'Repostaje',nozzle:'Boquilla',salvage:'Salvamento',shield:'Escudo',tractorbeam:'Rayo tractor',cannon:'Cañón',gatling:'Gatling',massdriver:'Mass driver',repeater:'Repetidor',scatter:'Escopeta',distortion:'Distorsión',missionitems:'Objetos de misión',fpsgear:'Personal',vehiclegear:'Nave'};
+const plCat=c=>c.split('/').filter((x,i,a)=>!(i===0&&a.length>1&&(x==='fpsgear'||x==='vehiclegear'))).map(x=>/^size(\d)$/.test(x)?'S'+x.slice(4):PLC[x]||x).join(' · ');
+const plTime=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1).replace('.0','')+' h';
+const plScu=q=>q>=1?(+q.toFixed(2))+' SCU':Math.round(q*100)+' cSCU';
+const GRP={mano:'a mano',roc:'con ROC',nave:'con nave'};
+function loadPlanos(){return PLp||(PLp=fetch('planos.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{PL=j;
+  for(const b of j.bp){const ms=new Set();const walk=n=>{if(Array.isArray(n))ms.add(j.res[n[0]]);else if(n.o)n.o.forEach(walk)};
+    b[4].forEach(t=>{const r=j.rec[t];r.c.forEach(walk);r.op.forEach(walk)});
+    b.txt=(b[0]+' '+plCat(j.cat[b[1]])+' '+[...ms].join(' ')+' '+b[5].map(s=>j.mis[s[0]].join(' ')).join(' ')).toLowerCase()}
+  return j}))}
+function plMine(i){const m=PL.mine[PL.rb[i]];if(!m||!m.length)return '<div class="zs">No se mina: se consigue de otra forma (comprándolo, reciclando o como recompensa).</div>';
+  return `<details class="mn"><summary>Dónde minarlo (${m.length} ${m.length>1?'tipos de roca':'tipo de roca'})</summary>${m.map(([rn,mn,mx,pr,zs])=>`<div style="margin-top:6px"><b>${esc(rn)}</b> <span class="alt">· ${+mn.toFixed(1)}–${+mx.toFixed(1)} % de la roca${pr<1?` · aparece en el ${Math.round(pr*100)} % de las rocas`:''}</span>
+    <div class="zs">${zs.map(([z,g,p])=>`${esc(z)} <span class="alt">(${GRP[g]||esc(g)}, ${+p.toFixed(1)} % de las rocas)</span>`).join('<br>')}</div></div>`).join('')}</details>`}
+function plCost(n,lvl){if(Array.isArray(n))return `<tr><td>${esc(PL.res[n[0]])}${n[2]?` <span class="alt">· calidad mín. ${n[2]}</span>`:''}${plMine(n[0])}</td><td class="n">${plScu(n[1])}</td></tr>`;
+  if(n.i)return `<tr><td>${esc(n.i)} <span class="alt">(objeto)</span></td><td class="n">×${n.q}</td></tr>`;
+  const kids=n.o.map(x=>plCost(x,lvl+1)).join('');
+  if(lvl===0&&n.k>=n.o.length)return kids;
+  const alt=n.o.length>1&&n.k<n.o.length;
+  return `<tr><td colspan="2"><b>${esc(n.n||'Ranura')}</b>${alt?` <span class="alt">· elige ${n.k} de ${n.o.length}</span>`:''}</td></tr>${kids}`}
+function plDetail(b){let h='';
+  b[4].forEach((t,k)=>{const r=PL.rec[t];
+    h+=`<h4>${b[4].length>1?'Nivel '+(k+1)+' · ':''}Materiales · ${plTime(r.t)} de fabricación</h4><table>${r.c.map(c=>plCost(c,0)).join('')}</table>`;
+    if(r.op.length)h+=`<h4>Opcionales</h4><table>${r.op.map(c=>plCost(c,0)).join('')}</table>`});
+  h+='<h4>Cómo conseguir el plano</h4>';
+  if(b[5].length){const s=[...b[5]].sort((x,y)=>y[1]-x[1]);
+    h+=`<table>${s.map(([m,p])=>`<tr><td>${esc(PL.mis[m][0])}<div class="alt">${esc(PL.mis[m][1])}</div></td><td class="n">${p>=0.995?'seguro':(p*100).toFixed(p<0.1?1:0)+' %'}</td></tr>`).join('')}</table><p class="note">El porcentaje es la probabilidad de que la misión te dé este plano al completarla.</p>`}
+  else h+='<p class="note">No sale como recompensa de ninguna misión en los archivos del juego: puede venir de serie, comprarse o conseguirse de otra forma.</p>';
+  return h}
+function renderPlanos(){
+  if(!PL){$('#plList').innerHTML='';loadPlanos().then(()=>{if(location.hash==='#planos')renderPlanos()}).catch(()=>{$('#plNote').textContent='No se han podido cargar los planos.'});return}
+  $('#plNote').innerHTML=`Datos sacados del juego (${esc(PL.ver)}): ${PL.bp.length} planos. Toca uno para ver sus materiales, en qué misión se consigue y dónde minar cada material.`;
+  $('#plF').innerHTML=PLG.map(([k,t])=>`<button class="chip" data-plf="${k}" aria-pressed="${PLf===k}">${t}</button>`).join('');
+  const inG=b=>{const c=PL.cat[b[1]];if(!PLf)return true;if(PLf==='vehiclegear')return c.startsWith('vehiclegear')&&!c.startsWith('vehiclegear/weapons');return c.startsWith(PLf)};
+  const subs=PLf?[...new Set(PL.bp.filter(inG).map(b=>PL.cat[b[1]]))].sort():[];
+  if(subs.length<2)PLs='';
+  $('#plS').innerHTML=subs.length>1?[['','Todas'],...subs.map(c=>[c,plCat(c).replace(/^(Armas|Armadura|Munición|Accesorios|Nave) · /,'')])].map(([k,t])=>`<button class="chip" data-pls="${esc(k)}" aria-pressed="${PLs===k}">${esc(t)}</button>`).join(''):'';
+  const q=$('#plQ').value.trim().toLowerCase(),qs=q.split(/\s+/).filter(Boolean);
+  const L=PL.bp.filter(b=>inG(b)&&(!PLs||PL.cat[b[1]]===PLs)&&qs.every(w=>b.txt.includes(w)));
+  const MAX=150;
+  $('#plCount').textContent=L.length>MAX?`${L.length} planos (se muestran los ${MAX} primeros; busca para afinar)`:`${L.length} planos`;
+  $('#plList').innerHTML=L.length?L.slice(0,MAX).map(b=>{const k=PL.bp.indexOf(b),r=PL.rec[b[4][0]];
+    return `<details class="pl" data-pl="${k}"${PLopen.has(k)?' open':''}><summary><span><b>${esc(b[0])}</b><small>${esc(plCat(PL.cat[b[1]]))}${b[2]!=null&&PL.cat[b[1]].startsWith('vehiclegear')?' · S'+b[2]:''} · ${r?plTime(r.t):''}${b[5].length?' · '+b[5].length+(b[5].length>1?' misiones':' misión'):''}</small></span></summary><div class="in">${PLopen.has(k)?plDetail(b):''}</div></details>`}).join(''):'<p class="empty">Ningún plano coincide.</p>'}
+$('#plQ').addEventListener('input',()=>{if(PL)renderPlanos()});
+$('#plF').addEventListener('click',e=>{const b=e.target.closest('[data-plf]');if(!b)return;PLf=b.dataset.plf;PLs='';renderPlanos()});
+$('#plS').addEventListener('click',e=>{const b=e.target.closest('[data-pls]');if(!b)return;PLs=b.dataset.pls;renderPlanos()});
+$('#plList').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.pl'))return;const k=+d.dataset.pl;
+  if(d.open){PLopen.add(k);const i=d.querySelector('.in');if(!i.innerHTML)i.innerHTML=plDetail(PL.bp[k])}else PLopen.delete(k)},true);
+window.ProteoPlanos={load:loadPlanos,get data(){return PL}};
+
 function route(){
-  const V=['equipar','hangar','armas','comparar'];if(COP)V.push('copiloto');
+  const V=['equipar','hangar','armas','comparar','planos'];if(COP)V.push('copiloto');
   const v=V.includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   if(v==='copiloto'){loadCop().then(()=>window.Copiloto&&window.Copiloto.render()).catch(()=>{});return}
+  if(v==='planos'){renderPlanos();return}
   if(v==='armas')renderList();else if(v==='comparar')renderCmp();else if(v==='hangar')renderHangar();else renderBuild();
 }
 
