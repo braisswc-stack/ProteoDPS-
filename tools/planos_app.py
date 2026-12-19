@@ -24,7 +24,8 @@ def base(n):
     n = re.sub(r'\((ore|raw|r)\)', '', n)
     n = re.sub(r'\b(ore|raw)\b', '', n)
     n = n.replace('pressurized', '').replace('quantainium', 'quantanium')
-    return n.strip()
+    n = n.strip()
+    return 'stileron' if n == 'sileron' else n  # la roca "Sileron Ore" es el Stileron de las recetas
 
 ZONA = {
     'stanton1': 'Hurston', 'stanton1a': 'Arial', 'stanton1b': 'Aberdeen', 'stanton1c': 'Magda', 'stanton1d': 'Ita',
@@ -68,6 +69,30 @@ for k, v in list(mine.items()):
             a[(z, g)] = max(a.get((z, g), 0), p)
     mine[k] = sorted([[rn, mn, mx, pr, sorted([[z, g, p] for (z, g), p in a.items()], key=lambda x: (-x[2], x[0]))]
                       for (rn, mn, mx, pr), a in agg.items()], key=lambda x: (-x[2], x[0]))
+
+# Rocas de cueva (slotpreset Loot_Caves_Unoccupied_Sand_Stanton, peso total 201.3); el extractor
+# general solo mira los provider presets de superficie/asteroides, así que se añaden a mano.
+CUEVA = 'Stanton · Cuevas de arena'
+def cueva(*pesos):
+    return round(sum(pesos) / 201.3 * 100, 1)
+mine.setdefault('carinite', []).extend([
+    ['Depósito de Carinite (cueva)', 50, 100, 1, [[CUEVA, 'mano', cueva(7, 10, 5)]]],
+    ['Depósito de Carinite (cueva, ROC)', 50, 100, 1, [[CUEVA, 'roc', cueva(3, 5, 2)]]]])
+mine.setdefault('carinite (pure)', []).append(['Depósito de Carinite pura (cueva)', 50, 100, 1, [[CUEVA, 'mano', cueva(1)]]])
+mine.setdefault('saldynium', []).append(['Depósito de Saldynium (cueva)', 50, 100, 1, [[CUEVA, 'mano', cueva(10, 13, 7)]]])
+
+# Materiales que no salen de rocas: cómo se consiguen.
+NOTA = {
+    'sadaryx': 'Mineral de cueva (depósito de Sadaryx, 50–100 %) que se extrae a mano con multiherramienta. '
+               'En la 5.0 no aparece en ninguna tabla de generación del juego: puede que salga solo en eventos o en sitios concretos.',
+    'degnous root': 'Planta: se recolecta a mano. Crece en Hurston y microTech (Stanton), en las zonas en disputa y en los búnkeres de asteroides.',
+    'pouchweed': 'Planta: se recolecta a mano en superficie. No aparece en las tablas de generación; búscala en la vegetación de los planetas.',
+    'yormandi eye': 'Parte de criatura: se saca del gusano Yormandi (misiones ASD Delving).',
+    'valakkar fang (apex)': 'Parte de criatura: colmillo del Valakkar ápex (gusano de arena gigante), al matarlo.',
+    'widow': 'Droga ilegal (mercancía): se compra en puestos de contrabando o se consigue en misiones de transporte. No se mina.',
+    'elespo': 'Mercancía fabricada: se compra en terminales de comercio. No se mina.',
+    'recycled material composite': 'Se obtiene con salvamento: raspando cascos (Vulture, Reclaimer, multiherramienta) y procesando la chatarra. No se mina.',
+}
 
 TIPO = {'careerboard': 'Tablón de carrera', 'defendship': 'Defender nave', 'destroyitems': 'Destruir objetos',
         'killship': 'Eliminar nave', 'killnpc': 'Eliminar objetivo', 'fps': 'Mercenario a pie', 'mercenary_fps': 'Mercenario a pie',
@@ -115,7 +140,7 @@ for b in d['bp']:
 
 out = {
     'ver': d['ver'], 'res': res, 'rb': [base(n) for n in res], 'cat': d['cat'], 'rec': d['rec'],
-    'bp': d['bp'], 'mis': mtab, 'mine': mine,
+    'bp': d['bp'], 'mis': mtab, 'mine': mine, 'nota': NOTA,
 }
 json.dump(out, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('planos', len(out['bp']), 'materiales con mineria', len(mine), sorted(mine))

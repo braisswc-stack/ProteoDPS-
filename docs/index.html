@@ -712,12 +712,12 @@ function loadPlanos(){return PLp||(PLp=fetch('planos.json').then(r=>{if(!r.ok)th
     b[4].forEach(t=>{const r=j.rec[t];r.c.forEach(walk);r.op.forEach(walk)});
     b.txt=(b[0]+' '+plCat(j.cat[b[1]])+' '+[...ms].join(' ')+' '+b[5].map(s=>j.mis[s[0]].join(' ')).join(' ')).toLowerCase()}
   return j}))}
-const plBase=n=>String(n).toLowerCase().replace(/\((ore|raw|r)\)/g,'').replace(/\b(ore|raw)\b/g,'').replace('pressurized','').replace('quantainium','quantanium').trim();
-function plMine(i,key){const m=PL.mine[key||PL.rb[i]];if(!m||!m.length)return '<div class="zs">No se mina: se consigue de otra forma (comprándolo, reciclando o como recompensa).</div>';
+const plBase=n=>String(n).toLowerCase().replace(/\((ore|raw|r)\)/g,'').replace(/\b(ore|raw)\b/g,'').replace('pressurized','').replace('quantainium','quantanium').trim().replace(/^sileron$/,'stileron');
+function plMine(i,key){const k=key||PL.rb[i],m=PL.mine[k],nt=PL.nota&&PL.nota[k];if(!m||!m.length)return `<div class="zs">${nt?esc(nt):'No se mina: se consigue de otra forma (comprándolo, reciclando o como recompensa).'}</div>`;
   return `<details class="mn"><summary>Dónde minarlo (${m.length} ${m.length>1?'tipos de roca':'tipo de roca'})</summary>${m.map(([rn,mn,mx,pr,zs])=>`<div style="margin-top:6px">Roca <b>${esc(rn)}</b> <span class="alt">· trae ${+mn.toFixed(1)}–${+mx.toFixed(1)} % de este material${pr<1?` · aparece en el ${Math.round(pr*100)} % de las rocas`:''}</span>
     <div class="zs">${zs.map(([z,g,p])=>`${esc(z)} <span class="alt">(${GRP[g]||esc(g)}, ${+p.toFixed(1)} % de las rocas)</span>`).join('<br>')}</div></div>`).join('')}</details>`}
 function plCost(n,lvl){if(Array.isArray(n))return `<tr><td>${esc(PL.res[n[0]])}${n[2]?` <span class="alt">· calidad mín. ${n[2]}</span>`:''}${plMine(n[0])}</td><td class="n">${plScu(n[1])}</td></tr>`;
-  if(n.i){const k=plBase(n.i);if(PL.mine[k])return `<tr><td>${esc(n.i)} <span class="alt">(gema/mineral en unidades)</span>${plMine(-1,k)}</td><td class="n">×${n.q}</td></tr>`;
+  if(n.i){const k=plBase(n.i);if(PL.mine[k]||(PL.nota&&PL.nota[k]))return `<tr><td>${esc(n.i)} <span class="alt">(${PL.mine[k]?'gema/mineral en unidades':'en unidades'})</span>${plMine(-1,k)}</td><td class="n">×${n.q}</td></tr>`;
     return `<tr><td>${esc(n.i)} <span class="alt">(objeto)</span></td><td class="n">×${n.q}</td></tr>`}
   const kids=n.o.map(x=>plCost(x,lvl+1)).join('');
   if(lvl===0&&n.k>=n.o.length)return kids;
