@@ -1,7 +1,7 @@
 """Convierte el volcado compacto de planos (sacado del juego con el datamine)
 en docs/planos.json para el apartado «Planos» de la app.
 
-Uso: python3 tools/planos_app.py planos-compacto.json docs/planos.json
+Uso: python3 tools/planos_app.py planos-compacto.json docs/planos.json [rep-5.0b.json rep3.json]
 """
 import json, re, sys
 
@@ -121,8 +121,105 @@ def mision(t, gen, dbg):
     t = t.replace('TargetName', 'objetivo').replace('at Location', 'en una ubicación')
     return [t, an]
 
+# reputacion (opcional): rep-5.0b.json y rep3.json sacados del datamine con rep2.py/rep3.py
+RANGOS = [
+    ['Applicant', 'Jr. Contractor', 'Contractor', 'Sr. Contractor', 'Veteran Contractor', 'Head Contractor', 'Elite Contractor'],
+    ['Not Eligible', 'Trainee', 'Rookie', 'Junior', 'Member', 'Experienced', 'Senior', 'Master'],
+    ['Not Eligible', 'Applicant', 'Probationary Guild Member', 'Junior Guild Member', 'Guild Member', 'Senior Guild Member',
+     'Veteran Guild Member', 'Guild Steward'],
+    ['Not Eligible', 'Applicant', 'Security Trainee', 'Jr. Security Contractor', 'Security Contractor', 'Sr. Security Contractor',
+     'Lead Security Contractor', 'Elite Security Contractor'],
+    ['New Customer', 'Very Good Customer', 'Very Best Customer'],
+    ['Prospective Associate', 'Associate', 'Trusted Associate'],
+]
+def escala(r):
+    for e in RANGOS:
+        if r in e:
+            return e
+    return None
+def nivel(r):
+    e = escala(r)
+    return e.index(r) if e else 99
+def rango(r, mx=''):
+    e = escala(r)
+    t = r
+    if e and len(e) > 2:
+        t += ' (%d/%d)' % (e.index(r) + 1, len(e))
+    if mx and mx != r and e and mx in e and e.index(mx) < len(e) - 1:
+        t += ' hasta ' + mx
+    elif e and e.index(r) < len(e) - 1:
+        t += ' o más'
+    return t
+SIS_ST = {'Stanton1': 'Hurston', 'Stanton2': 'Crusader', 'Stanton3': 'ArcCorp', 'Stanton4': 'microTech'}
+LUNAS = {'Aberdeen', 'Arial', 'Calliope', 'Cellin', 'Clio', 'Daymar', 'Euterpe', 'Ita', 'Lyria', 'Magda', 'Wala', 'Yela'}
+def sistemas(locs):
+    st, py, nx, sitios = set(), False, False, []
+    for l in locs:
+        if l in SIS_ST: st.add(SIS_ST[l])
+        elif l.startswith('Stanton') or l in LUNAS: st.add('')
+        if l.startswith('Pyro') or l.startswith('Region') or l in ('Rustville', 'Slowburn Depot', 'The Golden Riviera', 'The Yard',
+                                                                       'Windfall', "Carver's Ridge", 'StantonAndPyro'):
+            py = True
+        if l.startswith('Nyx') or l == 'StantonAndNyx' or l == 'Levski' or l.startswith("People's Service"):
+            nx = True
+        if l in ('StantonAndNyx', 'StantonAndPyro'): st.add('')
+        if l == 'Levski': sitios.append('Levski')
+    o = []
+    if st:
+        p = sorted(x for x in st if x)
+        o.append('Stanton' + (' (' + ', '.join(p) + ')' if p and len(p) < 4 else ''))
+    if py: o.append('Pyro')
+    if nx: o.append('Nyx' + (' (Levski y estaciones)' if sitios else ''))
+    return ' · '.join(o)
+
+def mision_rep(m):
+    tit, gen, dbg, fac, sc, mn, mx, locs, reqs, ava = m
+    t, ag = mision(tit, gen, dbg)
+    # requisitos de reputacion: el rango mas bajo que vale de cada faccion
+    req = {}
+    for f, s2, a, _ in reqs:
+        if not f or f.startswith('(') or a.startswith('ReputationStanding') or not a:
+            continue
+        if f not in req or nivel(a) < nivel(req[f]):
+            req[f] = a
+    if not fac and req:
+        fac = sorted(req)[0]; mn = req.pop(fac); mx = ''
+    req.pop(fac, None)
+    if fac:
+        rep = fac + ' · ' + (rango(mn, mx) if mn else 'sin rango mínimo')
+    else:
+        rep = ag + ' · sin reputación'
+    if req:
+        rep += ' · además: ' + ', '.join(f + ' ' + rango(a) for f, a in sorted(req.items()))
+    wik = 'Wikelo' in fac
+    if wik:
+        donde = 'En persona con Wikelo, en su emporio (no sale en la lista general del mobiGlas)'
+    elif ava[0] == 'Career':
+        donde = 'mobiGlas › Contratos › tablón de carrera de ' + fac + ' (sale al tener el rango)'
+    elif dbg.startswith('BattagliaStory'):
+        donde = 'Misión de historia de Recco Battaglia (te la ofrece él, en Levski)'
+    elif fac == 'Recco Battaglia':
+        donde = 'mobiGlas › Contratos (contacto: Recco Battaglia, en Levski)'
+    elif fac:
+        donde = 'mobiGlas › Contratos (lista general, estando en la zona)'
+    else:
+        donde = 'mobiGlas › Contratos (contrato especial de ' + ag + ')'
+    s = sistemas(locs)
+    if s:
+        donde += ' · Zona: ' + s
+    return [t, rep, donde]
+
+if len(sys.argv) > 4:
+    R = json.load(open(sys.argv[3], encoding='utf-8'))
+    R3 = json.load(open(sys.argv[4], encoding='utf-8'))
+    assert R3['n'] == [b[0] for b in d['bp']], 'rep3 no cuadra con el volcado'
+    mis = [mision_rep(m) for m in R['mis']]
+    for b, s in zip(d['bp'], R3['src']):
+        b[5] = s
+else:
+    mis = [mision(*m) for m in d['mis']]
+
 # misiones: une las repetidas y deja una entrada por mision en cada plano (la mejor probabilidad)
-mis = [mision(*m) for m in d['mis']]
 key = {}
 mtab = []
 remap = []
