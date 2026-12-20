@@ -333,6 +333,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
 </section>
 
 <section id="v-copiloto"><div id="copRoot" style="display:contents"></div></section>
+<section id="v-vs"></section>
 <section id="v-planos">
   <div class="card">
     <h2 style="margin-top:0">Planos de crafteo</h2>
@@ -369,9 +370,12 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
   <a href="#armas" data-v="armas"><svg viewBox="0 0 24 24"><path d="M3 12h13M16 8v8M19 10v4M3 9v6"/></svg>Armas</a>
   <a href="#comparar" data-v="comparar"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</a>
   <a href="#planos" data-v="planos"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11M12 13h5M12 16h5"/></svg>Planos</a>
+  <a href="#vs" data-v="vs"><svg viewBox="0 0 24 24"><path d="M4 4l7 7M20 4l-7 7M4 20l6-6M20 20l-6-6M9 15l6-6"/></svg>VS</a>
   <a href="#copiloto" data-v="copiloto" id="navCop" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Copiloto</a>
 </nav>
 
+<script src="holo-nave.js"></script>
+<script src="vs.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -754,12 +758,14 @@ $('#plList').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.ma
 window.ProteoPlanos={load:loadPlanos,get data(){return PL}};
 
 function route(){
-  const V=['equipar','hangar','armas','comparar','planos'];if(COP)V.push('copiloto');
+  const V=['equipar','hangar','armas','comparar','planos','vs'];if(COP)V.push('copiloto');
   const v=V.includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   if(v==='copiloto'){loadCop().then(()=>window.Copiloto&&window.Copiloto.render()).catch(()=>{});return}
   if(v==='planos'){renderPlanos();return}
+  if(v==='vs'){if(!window.ProteoVS){$('#v-vs').textContent='No se pudo cargar el modo VS.';return}
+    if(!window.__vs){window.__vs=1;ProteoVS.montar($('#v-vs'),{datos:D,fotos:FOTOS,foto:pic,a:S.ship,b:S.tgt,precision:S.acc}).catch(e=>{window.__vs=0;$('#v-vs').textContent='Error en el modo VS: '+e.message})}else ProteoVS.mostrar();return}
   if(v==='armas')renderList();else if(v==='comparar')renderCmp();else if(v==='hangar')renderHangar();else renderBuild();
 }
 
