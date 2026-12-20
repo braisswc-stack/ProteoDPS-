@@ -174,7 +174,9 @@
     q(L, '.vs-tor').checked = false;
     q(L, '.vs-tor').closest('label').hidden = !L.hps.some((h) => h.k === 'T');
     const foto = FOTO(s.id);
-    L.holo = HoloNave.crear({ nombre: s.n, foto, color: COLOR[L.id] });
+    if (L.holo && L.holo.quitar) L.holo.quitar();
+    const modelo = window.Holo3D ? Holo3D.modelo(s.id) : null;
+    L.holo = HoloNave.crear({ nombre: s.n, foto, color: COLOR[L.id], modelo });
     q(L, '.vs-holo').replaceChildren(L.holo.el);
     pintarArmas(L);
   }

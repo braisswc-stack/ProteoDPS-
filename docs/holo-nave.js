@@ -46,6 +46,12 @@
 /* Vista de foto normal */
 .hn.normal .hn-haz,.hn.normal .hn-base,.hn.normal .hn-escudo,.hn.normal .hn-escena::before{display:none}
 .hn.normal .hn-nave{width:100%;animation:none}
+.hn-nave canvas.hn-3d{display:block;width:100%;aspect-ratio:16/10;cursor:grab}
+.hn.con3d:not(.normal) .hn-nave img{display:none}
+.hn.con3d:not(.normal) .hn-nave{width:100%;animation:none}
+.hn.normal .hn-nave canvas.hn-3d{display:none}
+.hn-3dnota{position:absolute;right:.3rem;bottom:.2rem;font-size:.65rem;opacity:.6;pointer-events:none;z-index:3}
+.hn.normal .hn-3dnota{display:none}
 .hn.normal .hn-nave img{filter:none;-webkit-mask:none;mask:none;border-radius:12px;animation:none}
 .hn.normal.muerta .hn-nave img{filter:grayscale(1) brightness(.5)}
 .hn-cambiar{position:absolute;top:.4rem;right:.4rem;z-index:4;border:1px solid var(--hn);background:#03121bee;color:#eaffff;border-radius:99px;padding:.35rem .8rem;font:700 .8rem system-ui,sans-serif;cursor:pointer;box-shadow:0 0 10px color-mix(in srgb,var(--hn) 45%,transparent)}
@@ -93,7 +99,7 @@
     <circle r="58" stroke-opacity=".45"/><circle r="40" stroke-opacity=".7" stroke-dasharray="1 4" stroke-width="3"/></g></svg>`;
   const num = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('es-MX') : '∞');
 
-  function crear({ nombre = '', foto = null, fotos = [], color = '#5ff5ff' } = {}) {
+  function crear({ nombre = '', foto = null, fotos = [], color = '#5ff5ff', modelo = null } = {}) {
     const el = document.createElement('div');
     el.className = 'hn';
     el.style.setProperty('--hn', color);
@@ -113,11 +119,34 @@
       const img = new Image();
       img.alt = nombre;
       img.referrerPolicy = 'no-referrer';
-      img.onload = () => { nave.replaceChildren(img); };
+      img.onload = () => { nave.querySelector('svg.hn-silueta,img')?.remove(); nave.prepend(img); };
       img.onerror = () => probar(i + 1);
       img.src = lista[i];
     };
     probar(0);
+
+    // Modelo 3D de la nave (sacado de los archivos del juego): si carga, sustituye a la foto en modo holograma
+    let v3d = null, quitado = false;
+    if (modelo && window.Holo3D) {
+      Promise.resolve(modelo).then((url) => {
+        if (!url || quitado) return;
+        const cv = document.createElement('canvas');
+        cv.className = 'hn-3d';
+        cv.setAttribute('aria-label', `Modelo 3D de ${nombre}`);
+        return Holo3D.crear(cv, url, { color }).then((v) => {
+          if (quitado) { v.parar(); return; }
+          v3d = v;
+          nave.querySelector('svg.hn-silueta')?.remove();
+          nave.append(cv);
+          el.classList.add('con3d');
+          const nota = document.createElement('div');
+          nota.className = 'hn-3dnota';
+          nota.textContent = 'Modelo 3D · arrastra para girar';
+          el.querySelector('.hn-escena').append(nota);
+          v3d.destruida(el.classList.contains('muerta'));
+        });
+      }).catch(() => { /* sin modelo: se queda la foto */ });
+    }
 
     // Botón para cambiar entre holograma y foto normal (se recuerda en este dispositivo)
     const boton = el.querySelector('.hn-cambiar');
@@ -145,6 +174,7 @@
         tC.textContent = cascoHp == null ? `${Math.round(fc * 100)} %` : num(cascoHp);
         el.querySelector('.hn-barra.cas').classList.toggle('baja', fc < 0.3);
         el.classList.toggle('muerta', fc <= 0);
+        if (v3d) v3d.destruida(fc <= 0);
         return api;
       },
       impacto(tipo = 'E', donde = 'escudo') {
@@ -153,9 +183,11 @@
         void blanco.offsetWidth;
         blanco.classList.add('golpe');
         if (tipo === 'D') blanco.classList.add('golpe-D');
+        if (v3d && donde !== 'escudo') v3d.golpe();
         return api;
       },
     };
+    api.quitar = () => { quitado = true; if (v3d) v3d.parar(); v3d = null; };
     return api.estado();
   }
   window.HoloNave = { crear };
