@@ -713,7 +713,7 @@ public static class ProteoCopiloto {
 
     // ================= Bienvenida al subir a una nave (lee Game.log; nunca la memoria del juego) =================
     static Dictionary<string, string> ships = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    static string shipDefault = "", logPath = "", lastShip = ""; static DateTime lastShipT = DateTime.MinValue; static Thread lth;
+    static string shipDefault = "", logPath = ""; static Thread lth;
     public static string SetShips(string b64) {
         Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (string l in Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n')) {
