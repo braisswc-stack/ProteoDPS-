@@ -1009,7 +1009,8 @@ function start(){
   if(COP)$('#navCop').hidden=false;
   window.ProteoApp={get S(){return S},get D(){return D},totals,ttk,shipById,stockHps,fmt,tfmt,esc,pic,img,fotoWiki,pedirFoto,datos,save,
     abrirNave:id=>{if(!shipById(id))return;push();S.cur=null;S.cfg=null;S.ship=id;S.hps=stockHps(id);S.cp=stockCp(id);S.mp=stockMp(id);delete $('#saveName').dataset.touched;save();location.hash='equipar'},
-    contra:id=>{setTarget(id);save()}};
+    contra:id=>{setTarget(id);save()},
+    addHg:l=>{l.forEach((d,i)=>S.hg.push({id:'h'+Date.now()+'_'+i,added:Date.now(),nick:'',orig:'pledge',ins:'',price:null,notes:'',...d}));save();if(location.hash==='#hangar')renderHangar()}};
   bind();bindHangar();bindInst();
   {const q=new URLSearchParams(location.search).get('eq');if(q){const n=eqCargar(q);history.replaceState(null,'',location.pathname+'#equipar');
     if(n){save();setTimeout(()=>{$('#saveMsg').textContent=`Te han pasado «${n}». Si te gusta, pulsa Guardar.`;$('#saveMsg').scrollIntoView({block:'center'})},300)}}}

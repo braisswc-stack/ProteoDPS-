@@ -828,7 +828,7 @@ async function avisoPlanos(contrato) {
 }
 function glog(l) {
   let m;
-  if ((m = /playerGEID=(\d+)/.exec(l)) && (/Expect Incoming Connection/.test(l) || !YO)) { YO = m[1]; return; }
+  if ((m = /playerGEID=(\d+)/.exec(l)) && (/Expect Incoming Connection/.test(l) || !YO)) { YO = m[1]; const nk = /nickname="([^"]{2,40})"/.exec(l); if (nk) dispatchEvent(new CustomEvent('proteo-rsi-handle', {detail: nk[1]})); return; }
   if (/<Join PU>/.test(l)) { if (SES && Date.now() - SES.ini > 60000) finSesion('nueva partida'); if (!SES) sesNueva(); logE({f: 'Entras en el universo', conf: 1, st: 'juego'}); renderSes(); return; }
   if ((m = /Changelist:\s*(\d+)/.exec(l))) { checkParche(m[1], (GAMEVER.split(' · ')[0] || '')); return; }
   if (/<SystemQuit>/.test(l)) { finSesion('cierras el juego'); return; }
