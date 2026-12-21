@@ -7,7 +7,7 @@
   const VS = `attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat3 nm;uniform vec3 esc,ori;
 varying vec3 vn;varying float vy;void main(){vec3 q=ori+(p+32768.)*esc;vn=normalize(nm*n);vy=q.y;gl_Position=mvp*vec4(q,1.);}`;
   const FS = `precision mediump float;varying vec3 vn;varying float vy;uniform vec3 col;uniform float t,flash,muerta,alto;
-void main(){vec3 nn=normalize(vn);float fr=pow(1.-abs(nn.z),2.2);float luz=.18+.55*max(nn.y,0.)+1.25*fr;
+void main(){vec3 nn=normalize(vn);float fr=pow(1.-abs(nn.z),2.2);float luz=(.05+.3*max(nn.y,0.)+.12*abs(nn.x)+.9*fr)*.62;
 float scan=.82+.18*sin(vy/alto*140.-t*3.);float barrido=smoothstep(.06,0.,abs(fract(vy/alto*.5-t*.12)-.5)-.44)*.6;
 vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muerta;c=min(c,vec3(1.));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
 
@@ -61,7 +61,7 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
     // centra la nave en el origen y la escala para que quepa
     const tam = m.hi.map((h, i) => h - m.lo[i]);
-    const R = Math.hypot(...tam) / 2 || 1;
+    const R = (Math.max(...tam) / 2) * 1.08 || 1;
     gl.uniform3f(U.esc, ...tam.map((t) => t / 65535 / R));
     gl.uniform3f(U.ori, ...m.lo.map((l, i) => (l - (m.lo[i] + m.hi[i]) / 2) / R));
     gl.uniform3f(U.col, ...hex(color));
