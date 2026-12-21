@@ -1,0 +1,78 @@
+  function analysis(d,rival){
+    let minimum='No alcanza con esta configuración'
+    for(let i=1;i<=100;i++){
+      const t=ttk(d.o,d.t,i/100).t
+      if(Number.isFinite(t)&&t<rival.kill.t&&rival.kill.t-t>=.05){minimum=i+' %';break}
+    }
+    const aim=state(d,duel.limit),left=state(rival,duel.limit)
+    const shieldTime=d.rates.sr>0?Math.min(duel.limit,d.t.sh/d.rates.sr):d.t.sh?duel.limit:0
+    const groups=new Map()
+    for(const {w,p} of d.o.armas){
+      const r=ritmos(p,d.t,d.acc)
+      const g=groups.get(w.id)||{name:w.n,n:0,damage:0,spent:0}
+      g.n++;g.damage+=(r.sr+r.leak)*shieldTime+r.hr*(duel.limit-shieldTime)
+      g.spent+=p.dps*d.acc*duel.limit;groups.set(w.id,g)
+    }
+    let best=d.kill.t,suggestion='Ningún cambio individual compatible reduce el tiempo.'
+    for(const [idx,h] of d.side.hps.entries()){
+      if(!activo(d.side,h))continue
+      for(const w of ARMAS.values()){
+        if(!fits(w,h)||w.id===h.w)continue
+        const copy={...d.side,hps:d.side.hps.map((item,i)=>i===idx?{...item,w:w.id}:item)}
+        const t=ttk(totales(copy),d.t,d.acc).t
+        if(t<best-.001){best=t;suggestion='Anclaje '+(idx+1)+' · '+w.n+(w.n.includes('(S'+w.s+')')?'':' (S'+w.s+')')+' → '+time(t)+(Number.isFinite(d.kill.t)?' · ahorra '+time(d.kill.t-t):'')}
+      }
+    }
+    const bullets=Array.from(groups.values()).sort((a,b)=>a.damage/a.n-b.damage/b.n).map(g=>
+      '<li>'+g.n+' × '+esc(g.name)+' · '+fmt(g.damage)+' puntos efectivos · '+fmt(Math.max(0,g.spent-g.damage))+' sin aplicar</li>').join('')
+    const hp=rival.t.hu?left.hu/rival.t.hu:0,shield=rival.t.sh?left.sh/rival.t.sh:0
+    const issue=!d.o.dps?'No hay armas activas.':!d.acc?'Precisión nula.':!d.rates.hr?'No hay daño directo al casco.':
+      aim.sh>0&&aim.hu===0?'La penetración destruyó el casco antes de agotar el escudo.':
+      aim.sh>0?'El escudo rival resistió el intercambio.':shieldTime>duel.limit*.5?'Más de la mitad del duelo se empleó en agotar el escudo rival.':'El fuego alcanzó el casco sin escudo durante '+time(duel.limit-shieldTime)+'.'
+    const lines=[d.side.nave.n,fmt(d.o.dps)+' DPS · '+pct(d.acc)+' de precisión','Escudo '+pct(shield)+' · Casco '+pct(hp),'Tiempo para destruir al rival: '+time(d.kill.t),'Mínimo para ganar: '+minimum]
+    return {lines,html:'<article><h3>'+esc(lines[0])+'</h3><strong>'+lines[2]+'</strong><p>'+lines.slice(1).filter((_,i)=>i!==1).join('<br>')+'</p><p>'+issue+'</p><p><b>Alternativa</b> · '+esc(suggestion)+'</p><ul>'+bullets+'</ul></article>'}
+  }
+  function report(){
+    const panel=one('.ig-report'),[a,b]=duel.pair
+    const scores=[analysis(a,b),analysis(b,a)]
+    const gap=Math.abs(a.kill.t-b.kill.t),winner=one('.vs-ganador').textContent
+    const w=a.kill.t<b.kill.t?a:b,l=w===a?b:a
+    const lead=!Number.isFinite(duel.fin)?'Sin destrucción posible. Se muestran 30 s de exposición.':gap<.05?'Empate según el margen de 0,05 s de ProteoDPS.':
+      (Number.isFinite(gap)?'Ventaja de '+time(gap)+' entre los tiempos de destrucción. ':'El rival no puede destruir el objetivo. ')+
+      (w.rates.leak>0&&w.kill.s===Infinity?'La penetración fue suficiente para destruir el casco con escudo activo.':
+      'Daño por segundo al casco sin escudo, ajustado por precisión y defensas: '+fmt(w.rates.hr)+' frente a '+fmt(l.rates.hr)+'.')
+    panel.hidden=false
+    panel.innerHTML='<header><b>INFORME DE COMBATE · '+(V.modo==='s'?'SOSTENIDO':'RÁFAGA')+'</b><button class="ig-copy">Copiar para Discord</button><button class="ig-png">Tarjeta PNG</button></header><h2>'+esc(winner)+'</h2><p>'+lead+'</p><div>'+scores.map(x=>x.html).join('')+'</div><small>Los puntos efectivos suman escudo y casco. Sin aplicar estima la diferencia con el daño que acierta, antes de las resistencias. Las alternativas cambian un anclaje y usan las compatibilidades del VS. La precisión mínima se busca en pasos de 1 % con el rival fijo.</small>'
+    const lines=['IGNIS VS · ProteoDPS · '+(V.modo==='s'?'Sostenido':'Ráfaga'),winner,...scores.flatMap(x=>x.lines)]
+    one('.ig-copy').onclick=async e=>{
+      const text=lines.join('\n')
+      try{await navigator.clipboard.writeText(text);e.target.textContent='Copiado'}
+      catch{const box=document.createElement('textarea');box.value=text;panel.append(box);box.select()}
+    }
+    one('.ig-png').onclick=()=>{
+
+      const cv=document.createElement('canvas');cv.width=1200;cv.height=670
+      const g=cv.getContext('2d')
+      const gradient=g.createLinearGradient(0,0,1200,650)
+      gradient.addColorStop(0,'#122c3a');gradient.addColorStop(.52,'#081018');gradient.addColorStop(1,'#271812')
+      g.fillStyle=gradient;g.fillRect(0,0,1200,670)
+      function textAt(text,x,y,size,color,max=1090,bold=false){
+        g.font=(bold?'700 ':'500 ')+size+'px system-ui';g.fillStyle=color;g.fillText(text,x,y,max)
+      }
+      textAt('IGNIS   /   PROTEO DPS      +      '+(V.modo==='s'?'SOSTENIDO':'RÁFAGA'),52,66,23,'#ffb15e',1080,true)
+      textAt(winner.replace('🏆 ',''),52,145,50,'#f0f9fd',1096,true)
+      scores.forEach(({lines},i)=>{
+        const x=52+i*558,accent=i?COLOR.b:COLOR.a
+        g.fillStyle='#101e29';g.fillRect(x,192,536,360)
+        g.fillStyle=accent;g.fillRect(x,192,536,5)
+        textAt(lines[0],x+24,252,33,accent,488,true)
+        textAt(lines[1],x+24,298,24,'#c7d9e1',488)
+        textAt(lines[2],x+24,362,26,'#ffffff',488,true)
+        textAt(lines[3],x+24,435,21,'#d1dbe5',488)
+        textAt(lines[4],x+24,485,21,'#d1dbe5',488)
+      })
+      textAt('Simulación de combate    /    '+(D.ver||'ProteoDPS')+'    /    '+time(duel.limit),52,620,22,'#b5c7d6')
+      const link=document.createElement('a');link.download='Ignis-VS.png';link.href=cv.toDataURL();link.click()
+    }
+  }
+

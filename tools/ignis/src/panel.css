@@ -1,0 +1,29 @@
+.ig-bar,.ig-track,.ig-report header,.ig-opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ig-bar,.ig-report,.ig-track{background:#0b1821;color:#deebf0;padding:14px;border:1px solid #29434f;border-radius:14px;margin:10px 0;font-size:14px}
+.ig-bar strong,.ig-report header b{color:#ffb764;letter-spacing:.09em;margin-right:auto}
+.ig-bar strong span,.ig-phase,.ig-report strong{color:#7ee6ef}
+.ig-bar button,.ig-report button,.ig-bar select,.ig-bar summary{color:#e1f1f5;background:#142832;border:1px solid #345462;border-radius:9px;font-size:14px;padding:10px;cursor:pointer}
+.ig-bar label,.ig-opts label{display:flex;align-items:center;gap:6px}
+.ig-bar input,.ig-track input,.ig-acc input{accent-color:#59d6eb}
+.ig-track input,.ig-acc input{min-width:40px;flex:1}
+.ig-track{font-variant-numeric:tabular-nums;flex-wrap:nowrap}
+.ig-bar .ig-vol{width:82px}
+.ig-bar details[open]{width:100%}.ig-opts{padding:12px 0 0;gap:14px}
+.ig-phase,.ig-credit{font-size:12px;text-align:center}
+.ig-report>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.ig-report article{background:#11232f;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.ig-report h2,.ig-report h3{margin:12px 0;font-size:20px}
+.ig-report p,.ig-report small,.ig-report li{line-height:1.5;color:#c3d4df}
+.ig-report small{display:block;margin-top:12px}
+.ig-report ul{padding-left:16px}
+.vs .vs-rayo[data-type=P]{height:5px;background:repeating-linear-gradient(90deg,#ffbb60 0 12px,transparent 12px 29px)!important;box-shadow:none!important}
+.vs .vs-rayo[data-type=D]{height:18px;background:#d495ff!important;clip-path:polygon(0 39%,24% 10%,39% 60%,60% 20%,84% 74%,100% 40%,83% 98%,61% 40%,40% 88%,25% 29%,0 65%);animation:igfade .34s ease-out forwards}
+.ig-particle{position:absolute;top:50%;left:50%;pointer-events:none;z-index:5;width:12px;height:5px;background:#ffb13a;box-shadow:0 0 12px #ff5520}
+.ig-particle.arc{width:15%;height:9%;background:#a9ffff;clip-path:polygon(0 40%,40% 10%,35% 58%,100% 25%,25% 80%,30% 27%)}
+.ig-particle.ig-wave{inset:15%;width:70%;height:70%;border-radius:50%;background:radial-gradient(ellipse,#ffffda,#ff741e90 34%,transparent 70%)}
+.ig-burning .hn-nave:after,.ig-burning .hn-nave:before{content:'';position:absolute;left:38%;top:35%;width:20%;height:44%;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at bottom,#ffe48e,#ff5d1999 34%,#5f585588 54%,transparent 71%);animation:igsmoke 1s infinite ease-out}
+.ig-burning .hn-nave:after{left:62%;animation-delay:-.5s}
+@keyframes igsmoke{to{opacity:0;transform:translate(18%,-90%) scale(1.35)}}
+@keyframes igfade{to{opacity:0}from{opacity:1}}
+@media(max-width:760px){.ig-report>div{grid-template-columns:1fr}.ig-bar{gap:6px}.ig-track{position:sticky;bottom:0;z-index:8}.vs-lado{min-width:0}.vs .vs-arena{grid-template-columns:minmax(0,1fr)}.vs-armas .an{min-width:0}.vs-armas select{min-width:0}}
+.ig-report[hidden],.ig-credit[hidden]{display:none!important}.ig-report header{position:static;background:none;padding:0;height:auto}.ig-report .ig-png,.ig-report .ig-copy{font-size:13px}

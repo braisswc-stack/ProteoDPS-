@@ -190,21 +190,6 @@
     }).join('') || '<p class="vs-mini">Esta nave no lleva armas.</p>';
   }
 
-  function calcular() {
-    cancelAnimationFrame(anim);
-    raiz.querySelector('.vs-btn').disabled = false;
-    const A = V.a, B = V.b, acc = V.acc / 100;
-    const oA = totales(A), oB = totales(B);
-    const tB = objetivo(B.nave), tA = objetivo(A.nave);
-    const kA = ttk(oA, tB, acc), kB = ttk(oB, tA, acc);
-    tarjeta('a', A, B, oA, tB, kA, acc);
-    tarjeta('b', B, A, oB, tA, kB, acc);
-    A.holo.estado({ escudo: 1, casco: 1, escudoHp: tA.sh, cascoHp: tA.hu });
-    B.holo.estado({ escudo: 1, casco: 1, escudoHp: tB.sh, cascoHp: tB.hu });
-    raiz.querySelector('.vs-ganador').innerHTML = ganador(kA.t, kB.t);
-    raiz.querySelector('.vs-reloj').textContent = '';
-    return { oA, oB, tA, tB, kA, kB, acc };
-  }
   function ganador(ta, tb) {
     if (!Number.isFinite(ta) && !Number.isFinite(tb)) return '<span style="color:#93a5ad">Ninguna puede destruir a la otra con estas armas.</span>';
     if (Math.abs(ta - tb) < 0.05) return '🤝 Empate: se destruyen a la vez.';
@@ -232,35 +217,250 @@
   }
 
   // ---------- Simulación con rayos ----------
-  let anim = 0;
-  function simular() {
-    cancelAnimationFrame(anim);
-    const c = calcular();
-    const fin = Math.min(c.kA.t, c.kB.t);
-    if (!Number.isFinite(fin)) return;
-    const real = Math.min(9, Math.max(4, fin / 4)); // dura de 4 a 9 s en pantalla
-    const vel = fin / real;
-    const rayos = raiz.querySelector('.vs-rayos'), reloj = raiz.querySelector('.vs-reloj');
-    const boton = raiz.querySelector('.vs-btn');
-    boton.disabled = true;
-    const t0 = performance.now();
-    let ultimo = 0;
-    const paso = (ahora) => {
-      const seg = Math.min(fin, ((ahora - t0) / 1000) * vel);
-      const eB = estadoEn(c.oA, c.tB, c.acc, seg), eA = estadoEn(c.oB, c.tA, c.acc, seg);
-      V.b.holo.estado({ escudo: c.tB.sh ? eB.sh / c.tB.sh : 0, casco: eB.hu / c.tB.hu, escudoHp: eB.sh, cascoHp: eB.hu });
-      V.a.holo.estado({ escudo: c.tA.sh ? eA.sh / c.tA.sh : 0, casco: eA.hu / c.tA.hu, escudoHp: eA.sh, cascoHp: eA.hu });
-      reloj.textContent = tfmt(seg);
-      if (ahora - ultimo > 140) {
-        ultimo = ahora;
-        disparo(rayos, V.a, V.b, c.oA, eB.sh > 0);
-        disparo(rayos, V.b, V.a, c.oB, eA.sh > 0);
-      }
-      if (seg < fin) anim = requestAnimationFrame(paso);
-      else boton.disabled = false;
-    };
-    anim = requestAnimationFrame(paso);
+
+const CSS3=".ig-bar,.ig-track,.ig-report header,.ig-opts{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.ig-bar,.ig-report,.ig-track{background:#0b1821;color:#deebf0;padding:14px;border:1px solid #29434f;border-radius:14px;margin:10px 0;font-size:14px}\n.ig-bar strong,.ig-report header b{color:#ffb764;letter-spacing:.09em;margin-right:auto}\n.ig-bar strong span,.ig-phase,.ig-report strong{color:#7ee6ef}\n.ig-bar button,.ig-report button,.ig-bar select,.ig-bar summary{color:#e1f1f5;background:#142832;border:1px solid #345462;border-radius:9px;font-size:14px;padding:10px;cursor:pointer}\n.ig-bar label,.ig-opts label{display:flex;align-items:center;gap:6px}\n.ig-bar input,.ig-track input,.ig-acc input{accent-color:#59d6eb}\n.ig-track input,.ig-acc input{min-width:40px;flex:1}\n.ig-track{font-variant-numeric:tabular-nums;flex-wrap:nowrap}\n.ig-bar .ig-vol{width:82px}\n.ig-bar details[open]{width:100%}.ig-opts{padding:12px 0 0;gap:14px}\n.ig-phase,.ig-credit{font-size:12px;text-align:center}\n.ig-report>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}\n.ig-report article{background:#11232f;border-radius:12px;padding:14px;overflow-wrap:anywhere}\n.ig-report h2,.ig-report h3{margin:12px 0;font-size:20px}\n.ig-report p,.ig-report small,.ig-report li{line-height:1.5;color:#c3d4df}\n.ig-report small{display:block;margin-top:12px}\n.ig-report ul{padding-left:16px}\n.vs .vs-rayo[data-type=P]{height:5px;background:repeating-linear-gradient(90deg,#ffbb60 0 12px,transparent 12px 29px)!important;box-shadow:none!important}\n.vs .vs-rayo[data-type=D]{height:18px;background:#d495ff!important;clip-path:polygon(0 39%,24% 10%,39% 60%,60% 20%,84% 74%,100% 40%,83% 98%,61% 40%,40% 88%,25% 29%,0 65%);animation:igfade .34s ease-out forwards}\n.ig-particle{position:absolute;top:50%;left:50%;pointer-events:none;z-index:5;width:12px;height:5px;background:#ffb13a;box-shadow:0 0 12px #ff5520}\n.ig-particle.arc{width:15%;height:9%;background:#a9ffff;clip-path:polygon(0 40%,40% 10%,35% 58%,100% 25%,25% 80%,30% 27%)}\n.ig-particle.ig-wave{inset:15%;width:70%;height:70%;border-radius:50%;background:radial-gradient(ellipse,#ffffda,#ff741e90 34%,transparent 70%)}\n.ig-burning .hn-nave:after,.ig-burning .hn-nave:before{content:'';position:absolute;left:38%;top:35%;width:20%;height:44%;border-radius:50%;pointer-events:none;background:radial-gradient(ellipse at bottom,#ffe48e,#ff5d1999 34%,#5f585588 54%,transparent 71%);animation:igsmoke 1s infinite ease-out}\n.ig-burning .hn-nave:after{left:62%;animation-delay:-.5s}\n@keyframes igsmoke{to{opacity:0;transform:translate(18%,-90%) scale(1.35)}}\n@keyframes igfade{to{opacity:0}from{opacity:1}}\n@media(max-width:760px){.ig-report>div{grid-template-columns:1fr}.ig-bar{gap:6px}.ig-track{position:sticky;bottom:0;z-index:8}.vs-lado{min-width:0}.vs .vs-arena{grid-template-columns:minmax(0,1fr)}.vs-armas .an{min-width:0}.vs-armas select{min-width:0}}\r\n.ig-report[hidden],.ig-credit[hidden]{display:none!important}.ig-report header{position:static;background:none;padding:0;height:auto}.ig-report .ig-png,.ig-report .ig-copy{font-size:13px}\r\n";
+  // Ignis Battle Engine · V3. Se ejecuta en el ámbito de ProteoVS.
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const opt=window.IgnisPrefs={hex:true,escudo:true,impactos:!reduced,dano:true,arco:!reduced,humo:!reduced,explosion:!reduced,tiros:!reduced,lenta:!reduced,ligero:matchMedia('(max-width:760px)').matches,bucle:false,sonido:false,credito:false}
+  const one=s=>raiz.querySelector(s)
+  const round=n=>Number(n.toFixed(2))
+  const time=n=>Number.isFinite(n)?round(n)+' s':'sin destrucción'
+  let run=false,frame=0,clock=0,prev=0,shot=-1,loop=0,ctx,vol,duel,ready=false
+  const pa={a:60,b:60}
+  function sound(kind){
+    if(!opt.sonido||!ctx||ctx.state!=='running')return
+    const [freq,end,dur,type,gain]={
+      E:[1080,165,.13,'sine',.14],P:[160,36,.075,'triangle',.25],D:[440,920,.16,'sine',.11],
+      esc:[290,95,.09,'sine',.12],alarma:[630,610,.29,'triangle',.2],boom:[112,22,.85,'sawtooth',.21],fin:[480,960,.4,'sine',.17]
+    }[kind]
+    const t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain()
+    o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(end,t+dur)
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(gain,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
+    o.connect(g).connect(vol);o.start();o.stop(t+dur+.01)
   }
+  function setup(){
+    ready=true
+    const style=document.createElement('style')
+    style.textContent=CSS3;document.head.append(style)
+    const options={escudo:'Escudo 3D',hex:'Hexágonos',impactos:'Ondas y chispas',dano:'Casco rojo',arco:'Descarga eléctrica',humo:'Humo y fuego',explosion:'Explosión',tiros:'Proyectiles',lenta:'Final a cámara lenta',bucle:'Repetición automática',ligero:'Modo ligero',credito:'Crédito a Caballeros Ignis'}
+    one('.vs-mini').remove()
+    for(const k of ['a','b']){
+      const node=q(V[k],'.vs-nave')
+      pa[k]=Math.max(0,Math.min(100,Math.round(V.acc)))
+      node.insertAdjacentHTML('afterend',`<label class="ig-acc">Precisión ${k.toUpperCase()} <input aria-label="Precisión ${k.toUpperCase()}" class="ig-${k}" type="range" min="0" max="100" value="${pa[k]}"><b>${pa[k]} %</b></label>`)
+      one('.ig-'+k).oninput=e=>{pa[k]=+e.target.value;e.target.nextElementSibling.textContent=pa[k]+' %';calcular()}
+    }
+    one('.vs-arena').insertAdjacentHTML('beforebegin',`<div class="ig-bar"><strong>IGNIS <span> / VS</span></strong>
+    <button class="ig-swap">⇄ Intercambiar</button><button class="ig-zero">Reiniciar</button>
+    <select aria-label="Velocidad" class="ig-speed">${[.25,.5,1,2,4].map(v=>'<option '+(v===1?'selected':'')+' value="'+v+'">×'+v+'</option>').join('')}</select>
+    <label><input type="checkbox" class="ig-audio"> Sonido</label><input aria-label="Volumen" class="ig-vol" type="range" min="0" max="100" value="25">
+    <details><summary>Efectos y colores</summary><div class="ig-opts">${Object.entries(options).map(([k,l])=>'<label><input type="checkbox" data-opt="'+k+'" '+(opt[k]?'checked':'')+'>'+l+'</label>').join('')}
+    <label>Equipo A <input type="color" value="${COLOR.a}" data-color="a"></label>
+    <label>Equipo B <input type="color" value="${COLOR.b}" data-color="b"></label></div></details></div>`)
+    one('.vs-btn').insertAdjacentHTML('afterend','<span class="ig-phase"></span>')
+    one('.vs-arena').insertAdjacentHTML('afterend',`<div class="ig-track"><span>0 s</span><input class="ig-time" type="range" min="0" max="10000" step="1" value="0" aria-label="Tiempo de combate"><span></span></div><div class="ig-credit" hidden>Caballeros Ignis · Efectos de combate para ProteoDPS</div><div class="ig-report" hidden></div>`)
+    one('.ig-time').oninput=e=>{pause();clean();clock=duel.limit*e.target.value/10000;paint(true);labels();if(clock>=duel.limit)report()}
+    one('.ig-zero').onclick=calcular
+    one('.ig-swap').onclick=()=>{
+      const A=snapshot(V.a),B=snapshot(V.b)
+      restore('a',B);restore('b',A);calcular()
+    }
+    one('.ig-audio').onchange=e=>{
+      opt.sonido=e.target.checked
+      if(opt.sonido&&!ctx){
+        try{ctx=new AudioContext();vol=ctx.createGain();vol.connect(ctx.destination)}
+        catch{opt.sonido=e.target.checked=false;e.target.disabled=true;return}
+      }
+      if(opt.sonido)ctx.resume()
+      volume()
+    }
+    function volume(){if(vol)vol.gain.value=opt.sonido?one('.ig-vol').value/100:0}
+    one('.ig-vol').oninput=volume
+    one('.ig-opts').onchange=e=>{
+      const k=e.target.dataset.opt,col=e.target.dataset.color
+      if(col){COLOR[col]=e.target.value;restore(col,snapshot(V[col]));calcular();return}
+      if(!k)return
+      opt[k]=e.target.checked
+      one('.ig-credit').hidden=!opt.credito
+      if(!opt.bucle)clearTimeout(loop)
+      clean();paint(true);if(clock>=duel.limit)report()
+    }
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+    window.addEventListener('hashchange',()=>{if(location.hash!=='#vs')pause()})
+  }
+  function snapshot(l){return {id:l.nave.id,hps:l.hps.map(h=>({...h})),tor:l.tor,acc:pa[l.id]}}
+  function restore(k,s){
+    const l=V[k];ponerNave(l,s.id);l.hps=s.hps;l.tor=s.tor
+    q(l,'.vs-tor').checked=s.tor;pa[k]=s.acc
+    const a=one('.ig-'+k);a.value=s.acc;a.nextElementSibling.textContent=s.acc+' %';pintarArmas(l)
+  }
+  function calcular(){
+    if(!ready)return
+    pause();clean();clock=0
+    const pair=['a','b'].map(k=>{
+      const side=V[k],target=V[k==='a'?'b':'a'],o=totales(side),t=objetivo(target.nave),acc=pa[k]/100
+      const kill=ttk(o,t,acc),rates=ritmos(o,t,acc)
+      tarjeta(k,side,target,o,t,kill,acc)
+      return {side,target,o,t,acc,kill,rates}
+    })
+    const [a,b]=pair,fin=Math.min(a.kill.t,b.kill.t)
+    const limit=Number.isFinite(fin)?Math.max(fin,.00001):30
+    duel={pair,limit,fin,rate:limit/Math.min(9,Math.max(4,limit/4)),winner:ganador(a.kill.t,b.kill.t)}
+    one('.ig-time').nextElementSibling.textContent=time(limit)
+    one('.vs-ganador').innerHTML=duel.winner
+    paint(true);labels()
+    return duel
+  }
+  function labels(){
+    one('.vs-btn').textContent=run?'Ⅱ Pausar':clock>=duel.limit?'↻ Repetir':clock>0?'▶ Continuar':'▶ Simular'
+    one('.ig-phase').textContent=!Number.isFinite(duel.fin)?'Vista de 30 s':run&&slow()?'Cámara lenta':run?'En combate':clock>=duel.limit?'Finalizado':clock?'Pausa':''
+  }
+  function clean(){
+    one('.ig-report').hidden=true;shot=-1
+    raiz.querySelectorAll('.ig-particle,.vs-rayo').forEach(x=>x.remove())
+    for(const l of [V.a,V.b]){l.holo.el.classList.remove('ig-burning');l.holo.el.querySelectorAll('.golpe').forEach(n=>n.classList.remove('golpe'))}
+  }
+  function pause(){clearTimeout(loop);cancelAnimationFrame(frame);run=false;if(duel)labels()}
+  function simular(){
+    if(run){pause();return}
+    if(clock>=duel.limit){clean();clock=0;paint(true)}
+    clearTimeout(loop);run=true;prev=performance.now();labels();frame=requestAnimationFrame(advance)
+  }
+  function slow(){return opt.lenta&&Number.isFinite(duel.fin)&&clock>=duel.limit-Math.min(1,duel.limit*.23)}
+  function advance(now){
+    if(!run)return
+    if(!raiz.isConnected||!raiz.getClientRects().length){pause();return}
+    const dt=Math.min(.25,Math.max(0,(now-prev)/1000));prev=now
+    clock=Math.min(duel.limit,clock+dt*duel.rate*Number(one('.ig-speed').value)*(slow()?.34:1))
+    paint(false,now)
+    if(clock>=duel.limit){
+      pause();report();if(Number.isFinite(duel.fin))sound('fin')
+      if(opt.bucle)loop=setTimeout(simular,2800)
+    }else{labels();frame=requestAnimationFrame(advance)}
+  }
+  function state(d,t){
+    const r=estadoEn(d.o,d.t,d.acc,t)
+    if(t>=d.kill.t)r.hu=0
+    return r
+  }
+  function paint(jump,now=0){
+    const fire=!jump&&(shot<0||now-shot>(opt.ligero?255:155))
+    opt.salto=jump
+    for(const d of duel.pair){
+      const h=d.target.holo,st=state(d,clock),hp=d.t.hu?st.hu/d.t.hu:0,sh=d.t.sh?st.sh/d.t.sh:0
+      h.estado({escudo:sh,casco:hp,escudoHp:st.sh,cascoHp:st.hu})
+      h.el.classList.toggle('ig-burning',opt.humo&&hp>0&&hp<=.32)
+      if(!jump){
+        if(d.sh>0&&sh<=0){if(opt.arco)burst(h,'arc');sound('esc')}
+        if(d.hp>.25&&hp<=.25&&hp>0)sound('alarma')
+        if(d.hp>0&&hp<=0){if(opt.explosion)burst(h,'boom');sound('boom')}
+        if(fire&&hp>0&&d.o.dps&&d.acc>0){
+          const type=disparo(one('.vs-rayos'),d.side,d.target,d.o,sh>0)
+          if(type)sound(type)
+        }
+      }
+      d.sh=sh;d.hp=hp
+    }
+    opt.salto=false
+    if(fire)shot=now
+    one('.vs-reloj').textContent=tfmt(clock)
+    one('.ig-time').value=Math.round(10000*clock/duel.limit)
+  }
+  function burst(h,kind){
+    const stage=h.el.querySelector('.hn-escena'),arc=kind==='arc',n=opt.ligero?7:20
+    for(let i=0;i<n;i++){
+      const p=document.createElement('i'),angle=2*Math.PI*i/n
+      p.className='ig-particle '+kind
+      stage.append(p)
+      const dist=stage.clientWidth*(.2+Math.random()*.25)
+      const delta='translate('+Math.cos(angle)*dist+'px,'+Math.sin(angle)*dist*.62+'px)'
+      p.animate(arc?[{transform:delta+' rotate('+angle+'rad)',opacity:1},{transform:delta+' rotate('+(angle+.4)+'rad)',opacity:0}]:[{transform:'scale(1.5)',opacity:1},{transform:delta+' rotate(250deg) scale(.2)',opacity:0}],{duration:arc?420:850,easing:'ease-out'}).onfinish=()=>p.remove()
+    }
+    if(!arc){
+      const wave=document.createElement('i');wave.className='ig-particle ig-wave';stage.append(wave)
+      wave.animate([{opacity:.9,transform:'scale(.1)'},{opacity:0,transform:'scale(1.5)'}],650).onfinish=()=>wave.remove()
+    }
+  }
+
+
+  function analysis(d,rival){
+    let minimum='No alcanza con esta configuración'
+    for(let i=1;i<=100;i++){
+      const t=ttk(d.o,d.t,i/100).t
+      if(Number.isFinite(t)&&t<rival.kill.t&&rival.kill.t-t>=.05){minimum=i+' %';break}
+    }
+    const aim=state(d,duel.limit),left=state(rival,duel.limit)
+    const shieldTime=d.rates.sr>0?Math.min(duel.limit,d.t.sh/d.rates.sr):d.t.sh?duel.limit:0
+    const groups=new Map()
+    for(const {w,p} of d.o.armas){
+      const r=ritmos(p,d.t,d.acc)
+      const g=groups.get(w.id)||{name:w.n,n:0,damage:0,spent:0}
+      g.n++;g.damage+=(r.sr+r.leak)*shieldTime+r.hr*(duel.limit-shieldTime)
+      g.spent+=p.dps*d.acc*duel.limit;groups.set(w.id,g)
+    }
+    let best=d.kill.t,suggestion='Ningún cambio individual compatible reduce el tiempo.'
+    for(const [idx,h] of d.side.hps.entries()){
+      if(!activo(d.side,h))continue
+      for(const w of ARMAS.values()){
+        if(!fits(w,h)||w.id===h.w)continue
+        const copy={...d.side,hps:d.side.hps.map((item,i)=>i===idx?{...item,w:w.id}:item)}
+        const t=ttk(totales(copy),d.t,d.acc).t
+        if(t<best-.001){best=t;suggestion='Anclaje '+(idx+1)+' · '+w.n+(w.n.includes('(S'+w.s+')')?'':' (S'+w.s+')')+' → '+time(t)+(Number.isFinite(d.kill.t)?' · ahorra '+time(d.kill.t-t):'')}
+      }
+    }
+    const bullets=Array.from(groups.values()).sort((a,b)=>a.damage/a.n-b.damage/b.n).map(g=>
+      '<li>'+g.n+' × '+esc(g.name)+' · '+fmt(g.damage)+' puntos efectivos · '+fmt(Math.max(0,g.spent-g.damage))+' sin aplicar</li>').join('')
+    const hp=rival.t.hu?left.hu/rival.t.hu:0,shield=rival.t.sh?left.sh/rival.t.sh:0
+    const issue=!d.o.dps?'No hay armas activas.':!d.acc?'Precisión nula.':!d.rates.hr?'No hay daño directo al casco.':
+      aim.sh>0&&aim.hu===0?'La penetración destruyó el casco antes de agotar el escudo.':
+      aim.sh>0?'El escudo rival resistió el intercambio.':shieldTime>duel.limit*.5?'Más de la mitad del duelo se empleó en agotar el escudo rival.':'El fuego alcanzó el casco sin escudo durante '+time(duel.limit-shieldTime)+'.'
+    const lines=[d.side.nave.n,fmt(d.o.dps)+' DPS · '+pct(d.acc)+' de precisión','Escudo '+pct(shield)+' · Casco '+pct(hp),'Tiempo para destruir al rival: '+time(d.kill.t),'Mínimo para ganar: '+minimum]
+    return {lines,html:'<article><h3>'+esc(lines[0])+'</h3><strong>'+lines[2]+'</strong><p>'+lines.slice(1).filter((_,i)=>i!==1).join('<br>')+'</p><p>'+issue+'</p><p><b>Alternativa</b> · '+esc(suggestion)+'</p><ul>'+bullets+'</ul></article>'}
+  }
+  function report(){
+    const panel=one('.ig-report'),[a,b]=duel.pair
+    const scores=[analysis(a,b),analysis(b,a)]
+    const gap=Math.abs(a.kill.t-b.kill.t),winner=one('.vs-ganador').textContent
+    const w=a.kill.t<b.kill.t?a:b,l=w===a?b:a
+    const lead=!Number.isFinite(duel.fin)?'Sin destrucción posible. Se muestran 30 s de exposición.':gap<.05?'Empate según el margen de 0,05 s de ProteoDPS.':
+      (Number.isFinite(gap)?'Ventaja de '+time(gap)+' entre los tiempos de destrucción. ':'El rival no puede destruir el objetivo. ')+
+      (w.rates.leak>0&&w.kill.s===Infinity?'La penetración fue suficiente para destruir el casco con escudo activo.':
+      'Daño por segundo al casco sin escudo, ajustado por precisión y defensas: '+fmt(w.rates.hr)+' frente a '+fmt(l.rates.hr)+'.')
+    panel.hidden=false
+    panel.innerHTML='<header><b>INFORME DE COMBATE · '+(V.modo==='s'?'SOSTENIDO':'RÁFAGA')+'</b><button class="ig-copy">Copiar para Discord</button><button class="ig-png">Tarjeta PNG</button></header><h2>'+esc(winner)+'</h2><p>'+lead+'</p><div>'+scores.map(x=>x.html).join('')+'</div><small>Los puntos efectivos suman escudo y casco. Sin aplicar estima la diferencia con el daño que acierta, antes de las resistencias. Las alternativas cambian un anclaje y usan las compatibilidades del VS. La precisión mínima se busca en pasos de 1 % con el rival fijo.</small>'
+    const lines=['IGNIS VS · ProteoDPS · '+(V.modo==='s'?'Sostenido':'Ráfaga'),winner,...scores.flatMap(x=>x.lines)]
+    one('.ig-copy').onclick=async e=>{
+      const text=lines.join('\n')
+      try{await navigator.clipboard.writeText(text);e.target.textContent='Copiado'}
+      catch{const box=document.createElement('textarea');box.value=text;panel.append(box);box.select()}
+    }
+    one('.ig-png').onclick=()=>{
+
+      const cv=document.createElement('canvas');cv.width=1200;cv.height=670
+      const g=cv.getContext('2d')
+      const gradient=g.createLinearGradient(0,0,1200,650)
+      gradient.addColorStop(0,'#122c3a');gradient.addColorStop(.52,'#081018');gradient.addColorStop(1,'#271812')
+      g.fillStyle=gradient;g.fillRect(0,0,1200,670)
+      function textAt(text,x,y,size,color,max=1090,bold=false){
+        g.font=(bold?'700 ':'500 ')+size+'px system-ui';g.fillStyle=color;g.fillText(text,x,y,max)
+      }
+      textAt('IGNIS   /   PROTEO DPS      +      '+(V.modo==='s'?'SOSTENIDO':'RÁFAGA'),52,66,23,'#ffb15e',1080,true)
+      textAt(winner.replace('🏆 ',''),52,145,50,'#f0f9fd',1096,true)
+      scores.forEach(({lines},i)=>{
+        const x=52+i*558,accent=i?COLOR.b:COLOR.a
+        g.fillStyle='#101e29';g.fillRect(x,192,536,360)
+        g.fillStyle=accent;g.fillRect(x,192,536,5)
+        textAt(lines[0],x+24,252,33,accent,488,true)
+        textAt(lines[1],x+24,298,24,'#c7d9e1',488)
+        textAt(lines[2],x+24,362,26,'#ffffff',488,true)
+        textAt(lines[3],x+24,435,21,'#d1dbe5',488)
+        textAt(lines[4],x+24,485,21,'#d1dbe5',488)
+      })
+      textAt('Simulación de combate    /    '+(D.ver||'ProteoDPS')+'    /    '+time(duel.limit),52,620,22,'#b5c7d6')
+      const link=document.createElement('a');link.download='Ignis-VS.png';link.href=cv.toDataURL();link.click()
+    }
+  }
+
   function disparo(capa, de, a, o, conEscudo) {
     if (!o.dps || a.holo.el.classList.contains('muerta') || de.holo.el.classList.contains('muerta')) return;
     let x = Math.random() * o.dps, tipo = 'E';
@@ -273,14 +473,16 @@
     const rayo = document.createElement('i');
     rayo.className = 'vs-rayo';
     rayo.style.cssText = `left:${x1}px;top:${y1}px;width:${largo}px;transform:rotate(${ang}rad);background:linear-gradient(90deg,transparent,${TC[tipo]});box-shadow:0 0 8px ${TC[tipo]}`;
-    capa.append(rayo);
+    rayo.dataset.type=tipo; if(opt.tiros)capa.append(rayo);
     setTimeout(() => rayo.remove(), 400);
-    a.holo.impacto(tipo, conEscudo && tipo !== 'P' ? 'escudo' : conEscudo && Math.random() < 0.5 ? 'escudo' : 'casco');
+    if(opt.impactos)a.holo.impacto(tipo, conEscudo && tipo !== 'P' ? 'escudo' : conEscudo && Math.random() < 0.5 ? 'escudo' : 'casco');
+    return tipo;
   }
 
   // ---------- Montaje ----------
   async function montar(el, op = {}) {
     if (!window.HoloNave) throw new Error('Falta holo-nave.js');
+    if(ready){pause();V.a.holo.quitar();V.b.holo.quitar();duel=null;ready=false}
     raiz = el;
     D = op.datos || await fetch('data.json').then((r) => r.json());
     const fotos = op.fotos || await fetch('fotos.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
@@ -293,14 +495,11 @@
     V.a = lado('a'); V.b = lado('b');
     ponerNave(V.a, op.a || 'AEGS_Gladius');
     ponerNave(V.b, op.b || 'AEGS_Sabre');
-    const acc = el.querySelector('.vs-acc');
-    acc.value = V.acc;
-    el.querySelector('.vs-acc-t').textContent = `${V.acc} %`;
-    acc.oninput = () => { V.acc = +acc.value; el.querySelector('.vs-acc-t').textContent = `${V.acc} %`; calcular(); };
+    setup();
     el.querySelector('.vs-modo').onchange = (e) => { V.modo = e.target.value; pintarArmas(V.a); pintarArmas(V.b); calcular(); };
     el.querySelector('.vs-btn').onclick = simular;
     for (const L of [V.a, V.b]) {
-      q(L, '.vs-nave').onchange = (e) => { cancelAnimationFrame(anim); el.querySelector('.vs-btn').disabled = false; ponerNave(L, e.target.value); calcular(); };
+      q(L, '.vs-nave').onchange = (e) => { pause(); el.querySelector('.vs-btn').disabled = false; ponerNave(L, e.target.value); calcular(); };
       q(L, '.vs-tor').onchange = (e) => { L.tor = e.target.checked; pintarArmas(L); calcular(); };
       q(L, '.vs-armas').onchange = (e) => { const s = e.target.closest('select'); if (!s) return; L.hps[+s.dataset.i].w = s.value || null; pintarArmas(L); calcular(); };
     }

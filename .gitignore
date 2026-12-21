@@ -7,3 +7,4 @@ android/assets/
 node_modules/
 __pycache__/
 dist-pc/
+/tools/ignis/node_modules
