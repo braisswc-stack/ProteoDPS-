@@ -1,5 +1,5 @@
 // ProteoDPS: funciona sin conexión una vez abierta. Cambia VER al publicar una versión nueva.
-const VER='proteodps-3.0.0';
+const VER='proteodps-3.1.0';
 const CORE=['./','index.html','data.json','fotos.json','planos.json','holo3d.js','holo-nave.js','vs.js','manifest.webmanifest','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png','logos/logos.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VER).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VER).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
