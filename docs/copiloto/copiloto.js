@@ -10,7 +10,7 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}, holo:1, holoNave:1, holoPos:'tr', holoTam:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}, holo:1, holoNave:1, resVoz:1, avPlanos:1, holoPos:'tr', holoTam:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
@@ -211,7 +211,7 @@ async function readGame(silent) {
   else dir = am.split(/[\\/]user[\\/]client/i)[0];
   if (dir && dir !== GAMEDIR) { GAMEDIR = dir; logWatch(); }
   if (dir) {
-    try { const man = JSON.parse(await Neutralino.filesystem.readFile(dir + SEP() + 'build_manifest.id')); GAMEVER = (man.Data && (man.Data.Branch + ' · ' + man.Data.RequestedP4ChangeNum)) || ''; } catch (e) {}
+    try { const man = JSON.parse(await Neutralino.filesystem.readFile(dir + SEP() + 'build_manifest.id')); GAMEVER = (man.Data && (man.Data.Branch + ' · ' + man.Data.RequestedP4ChangeNum)) || ''; if (man.Data) checkParche(man.Data.RequestedP4ChangeNum, man.Data.Branch); } catch (e) {}
   }
   const st = am && await exists(am);
   if (!st) { USERSIG = ''; AMINFO = {n: 0, origen: dir ? 'Sin cambios tuyos: se usan los controles de serie' : '', falta: !dir}; amMtime = 0; return; }
@@ -297,6 +297,7 @@ function helperLine(l) {
   else if (t === 'LOGMISSING') diag('No encuentro el Game.log del juego (' + l.slice(11) + '). Si Star Citizen está en otra carpeta, pulsa «Elegir carpeta del juego» en «Tus controles»: sin él no sé cuándo subes a una nave.');
   else if (t === 'EVENT') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(a || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt) gameEvent(txt); }
   else if (t === 'SHIP') { const sh = shipName(a); GS.nave = sh; logE({f: 'Subes a ' + sh, conf: 1, st: 'nave'}); if (jsSound && ST.saludo && !paused) playShip(a); }
+  else if (t === 'GLOG') { try { glog(new TextDecoder().decode(Uint8Array.from(atob(a), c => c.charCodeAt(0)))); } catch (e) { dbg('GLOG: ' + e.message); } }
   else if (t === 'SHIPN') subeNave(new TextDecoder().decode(Uint8Array.from(atob(a), c => c.charCodeAt(0))));
   else if (t === 'DEVICES') {
     try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
@@ -575,7 +576,7 @@ function naveDeCanal(nombre) {
 function subeNave(nombre) {
   const s = naveDeCanal(nombre);
   if (!s) { dbg('Canal «' + nombre + '»: no es una nave que conozca, no saludo'); return; }
-  GS.nave = s.n; logE({f: 'Subes a ' + s.n, conf: 1, st: 'nave'});
+  GS.nave = s.n; sesNave(s.n); logE({f: 'Subes a ' + s.n, conf: 1, st: 'nave'});
   if (ST.saludo && !paused) {
     if (jsSound) playShip(s.id);
     else {
@@ -753,6 +754,112 @@ const CSS = `
 #v-copiloto .tbl{max-height:420px;overflow:auto;font-size:13px}#v-copiloto .tbl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
 @media(min-width:1100px){#v-copiloto.on{display:grid;grid-template-columns:minmax(380px,5fr) minmax(0,7fr);gap:18px;align-items:start}}
 `;
+/* ---------- Tu sesión, avisos de planos y parches (todo sale de Game.log; nunca de la memoria del juego) ---------- */
+const SES_KEY = 'proteo-sesiones';
+let SES = null, YO = '', MUERTE_T = 0;
+const HIST = () => { try { return JSON.parse(localStorage.getItem(SES_KEY) || '[]'); } catch (e) { return []; } };
+const hablar = t => { if (helper && NL_OS_() === 'Windows' && ST.voz && !paused) send('TTS ' + b64u(t)); };
+const claseNave = c => { const id = String(c || '').replace(/_\d+$/, ''); const D = window.ProteoApp && window.ProteoApp.D; const s = D && (D.s.find(x => x.id.toLowerCase() === id.toLowerCase()) || D.s.filter(x => id.toLowerCase().startsWith(x.id.toLowerCase() + '_')).sort((a, b) => b.id.length - a.id.length)[0]); return s ? s.n : id.replace(/_/g, ' '); };
+function sesNueva() { SES = {ini: Date.now(), muertes: 0, perdidas: [], bajas: [], naves: {}, nave: null, naveT: 0, contratos: [], planos: []}; }
+function sesNave(n) {
+  if (!SES) sesNueva();
+  const now = Date.now();
+  if (SES.nave) SES.naves[SES.nave] = (SES.naves[SES.nave] || 0) + (now - SES.naveT);
+  SES.nave = n; SES.naveT = now; renderSes();
+}
+const durTxt = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+function sesResumen(x = SES) {
+  if (!x) return null;
+  const naves = Object.assign({}, x.naves); if (x.nave) naves[x.nave] = (naves[x.nave] || 0) + (Date.now() - x.naveT);
+  const top = Object.entries(naves).sort((a, b) => b[1] - a[1])[0];
+  return {dur: (x.fin || Date.now()) - x.ini, bajas: x.bajas.length, perdidas: x.perdidas.length, muertes: x.muertes, contratos: x.contratos.length, top: top ? top[0] : '', topT: top ? top[1] : 0, planos: x.planos.length};
+}
+function sesTexto(r) {
+  const pl = (n, a, b) => n + ' ' + (n === 1 ? a : b);
+  const p = ['Resumen de la sesión: ' + durTxt(r.dur).replace('h', 'horas y').replace('min', 'minutos') + ' de juego.'];
+  p.push(r.bajas ? 'Derribaste ' + pl(r.bajas, 'nave', 'naves') + '.' : 'No derribaste ninguna nave.');
+  if (r.perdidas) p.push('Perdiste ' + pl(r.perdidas, 'nave', 'naves') + '.');
+  p.push(r.muertes ? 'Moriste ' + pl(r.muertes, 'vez', 'veces') + '.' : 'No moriste ni una vez. ¡Bien hecho!');
+  if (r.contratos) p.push('Aceptaste ' + pl(r.contratos, 'misión', 'misiones') + '.');
+  if (r.top) p.push('Donde más volaste: ' + r.top + '.');
+  return p.join(' ');
+}
+function finSesion(motivo) {
+  if (!SES) return;
+  const r = sesResumen(); SES.fin = Date.now();
+  if (r.dur > 3 * 60000 || r.bajas || r.muertes || r.perdidas) {
+    const h = HIST(); h.unshift(Object.assign({ini: SES.ini}, r)); try { localStorage.setItem(SES_KEY, JSON.stringify(h.slice(0, 20))); } catch (e) {}
+    const t = sesTexto(r);
+    logE({f: t, conf: 1, st: 'juego'});
+    holo(['Resumen de la sesión', durTxt(r.dur) + ' · ' + r.bajas + ' derribos · ' + r.muertes + ' muertes', r.perdidas ? r.perdidas + ' naves perdidas' : '', r.top ? 'Más usada: ' + r.top : ''], 12);
+    if (ST.resVoz) hablar(t);
+  }
+  dbg('Fin de sesión (' + motivo + ')'); SES = null; renderSes();
+}
+// Aviso de parche: el juego es más nuevo que los datos de ProteoDPS
+function checkParche(cl, rama) {
+  const D = window.ProteoApp && window.ProteoApp.D; if (!D || !cl) return;
+  const mio = (String(D.ver).match(/(\d{6,})/) || [])[1]; if (!mio || String(cl) === mio || +cl < +mio) return;
+  const k = 'proteo-parche-avisado'; if (localStorage.getItem(k) === String(cl)) return;
+  try { localStorage.setItem(k, String(cl)); } catch (e) {}
+  const v = String(rama || '').replace(/^sc-alpha-/, '');
+  const t = 'Ha salido un parche nuevo de Star Citizen' + (v ? ' (' + v + ')' : '') + '. Los datos de ProteoDPS son de la ' + D.ver.split('-')[0] + ': algunas armas o naves pueden haber cambiado. La app coge los datos nuevos sola en cuanto se publiquen.';
+  logE({f: t, conf: 1, st: 'juego'}); holo(['Parche nuevo detectado', v || ('build ' + cl), 'Los datos se actualizan solos al publicarse'], 10); diag(t);
+}
+// Planos: al aceptar una misión, dice qué planos puede dar (y avisa fuerte si es uno de los que buscas)
+async function avisoPlanos(contrato) {
+  if (!ST.avPlanos || !window.ProteoPlanos) return;
+  let PL; try { PL = await window.ProteoPlanos.load(); } catch (e) { return; }
+  const mi = PL.dbg && PL.dbg[contrato]; if (mi == null) return;
+  const bps = PL.bp.map(b => [b, (b[5].find(x => x[0] === mi) || [])[1]]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  if (!bps.length) return;
+  const q = window.ProteoPlanos.quiero(), mios = bps.filter(([b]) => q.has(b[0]));
+  const pct = p => p >= 0.995 ? 'seguro' : Math.round(p * 100) + ' %';
+  if (SES) SES.planos.push(contrato);
+  if (mios.length) {
+    const t = '¡Atención! Esta misión puede darte ' + (mios.length === 1 ? 'el plano ' + mios[0][0][0] : mios.length + ' planos que buscas, como ' + mios[0][0][0]) + '.';
+    logE({f: '⭐ ' + t + ' (' + mios.map(([b, p]) => b[0] + ' ' + pct(p)).join(', ') + ')', conf: 1, st: 'juego'});
+    holo(['⭐ ¡Plano que buscas!', ...mios.slice(0, 3).map(([b, p]) => b[0] + ' · ' + pct(p)), PL.mis[mi][0]], 12);
+    hablar(t);
+  } else {
+    logE({f: 'Esta misión (' + PL.mis[mi][0] + ') puede dar ' + bps.length + (bps.length === 1 ? ' plano: ' : ' planos: ') + bps.slice(0, 4).map(([b, p]) => b[0] + ' ' + pct(p)).join(', '), conf: 1, st: 'juego'});
+    holo(['Esta misión da planos', ...bps.slice(0, 3).map(([b, p]) => b[0] + ' · ' + pct(p))], 8);
+  }
+}
+function glog(l) {
+  let m;
+  if ((m = /playerGEID=(\d+)/.exec(l)) && (/Expect Incoming Connection/.test(l) || !YO)) { YO = m[1]; return; }
+  if (/<Join PU>/.test(l)) { if (SES && Date.now() - SES.ini > 60000) finSesion('nueva partida'); if (!SES) sesNueva(); logE({f: 'Entras en el universo', conf: 1, st: 'juego'}); renderSes(); return; }
+  if ((m = /Changelist:\s*(\d+)/.exec(l))) { checkParche(m[1], (GAMEVER.split(' · ')[0] || '')); return; }
+  if (/<SystemQuit>/.test(l)) { finSesion('cierras el juego'); return; }
+  if (!SES) sesNueva();
+  if ((m = /<Vehicle Destroyed> Vehicle '[^']*' \[\d+\] class '([^']+)' \(owner player \[(\d+)\][^)]*\) destroyed: reason \[(\w+)\] level \[\d+\] -> \[(\d+)\][^']*killer '[^']*' \[(\d+)\]/.exec(l))) {
+    const [, cls, dueño, motivo, nivel, asesino] = m;
+    if (nivel !== '2') return;
+    const n = claseNave(cls);
+    if (YO && dueño === YO) { SES.perdidas.push(n); logE({f: 'Has perdido tu ' + n + ' (' + ({Combat: 'combate', Collision: 'choque', SelfDestruct: 'autodestrucción', BoundaryViolation: 'fuera de los límites'}[motivo] || motivo) + ')', conf: 1, st: 'juego'}); }
+    else if (YO && asesino === YO && motivo === 'Combat') { SES.bajas.push(n); logE({f: '¡Derribada! ' + n + ' (' + SES.bajas.length + ' en esta sesión)', conf: 1, st: 'juego'}); holo(['¡Derribada!', n, SES.bajas.length + ' en esta sesión'], 4); }
+    renderSes(); return;
+  }
+  if (/CSCActorCorpseUtils/.test(l)) { if (Date.now() - MUERTE_T > 60000) { MUERTE_T = Date.now(); SES.muertes++; logE({f: 'Has muerto (' + SES.muertes + ' en esta sesión)', conf: 1, st: 'juego'}); renderSes(); } return; }
+  if ((m = /contract \[([^\]\s]+)\]/.exec(l))) {
+    if (SES.contratos.includes(m[1])) return;
+    SES.contratos.push(m[1]); renderSes(); avisoPlanos(m[1]);
+  }
+}
+function sesHTML() {
+  const r = sesResumen(), h = HIST();
+  return `<div class="card" id="copSes"><h2>Tu sesión</h2>
+    <p class="note" style="margin-top:0">Lo saco del Game.log mientras juegas. Al cerrar el juego te leo el resumen.</p>
+    ${r ? `<div class="tinfo"><div>Tiempo<b>${durTxt(r.dur)}</b></div><div>Derribos<b>${r.bajas}</b></div><div>Muertes<b>${r.muertes}</b></div><div>Naves perdidas<b>${r.perdidas}</b></div><div>Misiones<b>${r.contratos}</b></div><div>Más usada<b style="font-size:14px">${esc(r.top || '—')}</b></div></div>` : '<p class="note">Aún no has entrado al universo en esta sesión.</p>'}
+    <div class="row" style="margin-top:10px"><button class="btn" id="copSesR">Resumen ahora</button>${r ? '<button class="btn" id="copSesF">Terminar sesión</button>' : ''}</div>
+    <label class="ck"><input type="checkbox" id="copResVoz" ${ST.resVoz ? 'checked' : ''}> Leerme el resumen en voz alta al cerrar el juego (voz de Windows)</label>
+    <label class="ck"><input type="checkbox" id="copAvPl" ${ST.avPlanos ? 'checked' : ''}> Al aceptar una misión, decirme qué planos puede dar (los ⭐ de «Planos», con aviso fuerte)</label>
+    ${h.length ? `<details style="margin-top:8px"><summary class="note">Sesiones anteriores (${h.length})</summary><div class="tbl">${h.map(x => `<div><span>${new Date(x.ini).toLocaleString('es-ES', {dateStyle: 'short', timeStyle: 'short'})} · ${durTxt(x.dur)}</span><span>${x.bajas} derribos · ${x.muertes} muertes${x.top ? ' · ' + esc(x.top) : ''}</span></div>`).join('')}</div></details>` : ''}
+  </div>`;
+}
+function renderSes() { const el = $c('#copSes'); if (el) el.outerHTML = sesHTML(); }
+setInterval(() => { if (SES) renderSes(); }, 60000);
 function render() {
   const root = $c('#copRoot'); if (!root || !CAT) return;
   const app = !!NL(), os = NL_OS_();
@@ -798,6 +905,7 @@ function render() {
     <div class="row" style="flex-wrap:wrap;gap:8px">${Object.entries(APPS).map(([k, n]) => `<button class="btn" data-app="${k}">${recApp === k ? 'Haz clic en el juego…' : ((ST.clics || {})[k] ? '✔ ' : '') + esc(n)}</button>`).join('')}</div>
     <label style="margin-top:8px">Espera a que abra el mobiGlas (ms) <input id="copMobiEsp" type="number" min="500" max="6000" step="100" value="${+ST.mobiEspera || 1600}" style="width:90px"></label>
     <label class="ck"><input type="checkbox" id="copAvisos" ${ST.avisos !== 0 ? 'checked' : ''}> Avisarme por voz de lo que pasa (contrato aceptado, armisticio, espacio vigilado…)</label></div>` : ''}
+  ${app ? sesHTML() : ''}
   <div class="card"><h2>Minería: señales de las rocas</h2>
     <p class="note">Datos del juego (${esc(MIN.ver || '')}). Pregunta por voz «¿qué señal da el stileron?» o búscalo aquí. En el escáner, un grupo de rocas suma su señal: 2 rocas = el doble, 3 = el triple…</p>
     <input id="copMinQ" placeholder="Mineral o firma (stileron, oro, 3200, 6370…)" value="${esc(minQ)}" style="width:100%">
@@ -948,6 +1056,8 @@ function bindUI() {
   root.addEventListener('click', async e => {
     const t = e.target.closest('button'); if (!t) return;
     if (t.id === 'copOn') activate();
+    else if (t.id === 'copSesR') { const r = sesResumen(); if (!r) { setStatus('Aún no hay sesión: entra al universo con el copiloto activado.', 'warn'); return; } const x = sesTexto(r); setStatus(x, 'ok'); holo(['Resumen de la sesión', durTxt(r.dur) + ' · ' + r.bajas + ' derribos · ' + r.muertes + ' muertes', r.top ? 'Más usada: ' + r.top : ''], 10); hablar(x); }
+    else if (t.id === 'copSesF') finSesion('a mano');
     else if (t.id === 'copOff') { send('QUIT'); helper = null; listening = false; holaDicho = false; setStatus('Copiloto apagada.', 'note'); render(); }
     else if (t.id === 'copDbgCp') { try { await navigator.clipboard.writeText(DBG.join('\n')); t.textContent = 'Copiado'; } catch (err) {} }
     else if (t.id === 'copVA') exportVA(t);
@@ -990,6 +1100,8 @@ function bindUI() {
     if (e.target.id === 'copMinPos') { ST.minPos = e.target.value; save(); holoMCfg(); holoM(['3200 · Savrilium', 'Aquí saldrán las firmas'], 5); return; }
     if (e.target.dataset && e.target.dataset.zona) { ST.ocrZona = Object.assign({x: 20, y: 12, w: 60, h: 70}, ST.ocrZona, {[e.target.dataset.zona]: Math.max(0, Math.min(100, +e.target.value || 0))}); save(); if (ocr) { stopOcr(); await startOcr(); } return; }
     if (e.target.id === 'copAvisos') { ST.avisos = e.target.checked ? 1 : 0; save(); return; }
+    if (e.target.id === 'copResVoz') { ST.resVoz = e.target.checked ? 1 : 0; save(); return; }
+    if (e.target.id === 'copAvPl') { ST.avPlanos = e.target.checked ? 1 : 0; save(); return; }
     if (e.target.id === 'copHoloNave') { ST.holoNave = e.target.checked ? 1 : 0; save(); return; }
     if (e.target.id === 'copHolo') { ST.holo = e.target.checked ? 1 : 0; save(); if (!ST.holo) send('HOLOOFF'); return; }
     if (e.target.id === 'copHoloPos' || e.target.id === 'copHoloTam') { ST[e.target.id === 'copHoloPos' ? 'holoPos' : 'holoTam'] = e.target.id === 'copHoloPos' ? e.target.value : +e.target.value; save(); holoCfg(); holo(['Holograma aquí', 'Así lo verás encima del juego'], 4); return; }
@@ -1016,6 +1128,8 @@ async function otrasCopias() {
 let holaDicho = false; // «Copiloto en línea» solo al activarlo, no cada vez que se reinicia la escucha
 let inited = false;
 window.Copiloto = {
+  // para probar sin juego: Copiloto._log(línea de Game.log)
+  _log: l => glog(l), _nave: n => sesNave(n), _ses: () => { const r = sesResumen(); return r && {r, t: sesTexto(r), log: ST.log.slice(0, 8).map(x => x.f)}; },
   async render() {
     if (!inited) {
       inited = true;

@@ -5,11 +5,11 @@
 (() => {
   if (window.Holo3D) return;
   const VS = `attribute vec3 p;attribute vec3 n;uniform mat4 mvp;uniform mat3 nm;uniform vec3 esc,ori;
-varying vec3 vn;varying float vy;void main(){vec3 q=ori+(p+32768.)*esc;vn=normalize(nm*n);vy=q.y;gl_Position=mvp*vec4(q,1.);}`;
-  const FS = `precision mediump float;varying vec3 vn;varying float vy;uniform vec3 col;uniform float t,flash,muerta,alto;
+varying vec3 vn,vq;varying float vy;void main(){vec3 q=ori+(p+32768.)*esc;vq=q;vn=normalize(nm*n);vy=q.y;gl_Position=mvp*vec4(q,1.);}`;
+  const FS = `precision mediump float;varying vec3 vn,vq;varying float vy;uniform vec3 col;uniform float t,flash,muerta,alto;uniform vec4 hp[8];uniform vec2 hv[8];
 void main(){vec3 nn=normalize(vn);float fr=pow(1.-abs(nn.z),2.2);float luz=(.05+.3*max(nn.y,0.)+.12*abs(nn.x)+.9*fr)*.62;
-float scan=.82+.18*sin(vy/alto*140.-t*3.);float barrido=smoothstep(.06,0.,abs(fract(vy/alto*.5-t*.12)-.5)-.44)*.6;
-vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muerta;c=min(c,vec3(1.));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
+float scan=.82+.18*sin(vy/alto*140.-t*3.);float barrido=(1.-smoothstep(0.,.06,abs(fract(vy/alto*.5-t*.12)-.5)-.44))*.6;
+vec3 c=col*(luz*scan+barrido);float g=0.,b=0.;for(int i=0;i<8;i++){float k=1.-smoothstep(0.,hp[i].w+.0001,distance(vq,hp[i].xyz));g+=k*hv[i].x;b+=k*hv[i].y;}float bb=clamp(b,0.,1.);float ember=pow(max(0.,sin(t*9.+vq.x*61.)*sin(t*7.+vq.z*53.+vq.y*29.)),3.);c=mix(c,c*.12+vec3(1.,.85,.4)*ember*.9,bb);c+=vec3(1.,1.,.75)*g*1.6;c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muerta;c=min(c,vec3(1.));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
 
   const cache = new Map();
   // Los modelos de más de 65535 vértices se parten en trozos con índices de 16 bits:
@@ -119,7 +119,7 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     const pg = gl.createProgram();
     gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pg);
     gl.useProgram(pg);
-    const U = {}; for (const k of ['mvp', 'nm', 'esc', 'ori', 'col', 't', 'flash', 'muerta', 'alto']) U[k] = gl.getUniformLocation(pg, k);
+    const U = {}; for (const k of ['mvp', 'nm', 'esc', 'ori', 'col', 't', 'flash', 'muerta', 'alto', 'hp', 'hv']) U[k] = gl.getUniformLocation(pg, k);
     const buf = (tipo, datos) => { const b = gl.createBuffer(); gl.bindBuffer(tipo, b); gl.bufferData(tipo, datos, gl.STATIC_DRAW); return b; };
     const ap = gl.getAttribLocation(pg, 'p'), an = gl.getAttribLocation(pg, 'n');
     gl.enableVertexAttribArray(ap); gl.enableVertexAttribArray(an);
@@ -140,7 +140,18 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     gl.uniform3f(U.col, ...hex(color));
     gl.uniform1f(U.alto, tam[1] / R || 1);
     gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
-    function pintar(w, h, yaw, pitch, t, flash, muerta) {
+    const esc = tam.map((t) => t / 65535 / R), ori = m.lo.map((l, i) => (l - (m.lo[i] + m.hi[i]) / 2) / R);
+    // un punto al azar de la superficie (para los impactos)
+    const punto = () => {
+      const z = m.trozos[Math.floor(Math.random() * m.trozos.length)];
+      const P = new Int16Array(z.pos.buffer, z.pos.byteOffset, z.pos.byteLength >> 1), v = Math.floor(Math.random() * (P.length / 3));
+      return [0, 1, 2].map((i) => ori[i] + (P[v * 3 + i] + 32768) * esc[i]);
+    };
+    const HP = new Float32Array(32), HV = new Float32Array(16);
+    function pintar(w, h, yaw, pitch, t, flash, muerta, marcas = []) {
+      HP.fill(0); HV.fill(0);
+      marcas.slice(0, 8).forEach((k, i) => { HP.set([...k.p, k.r], i * 4); HV.set([k.f, k.b], i * 2); });
+      gl.uniform4fv(U.hp, HP); gl.uniform2fv(U.hv, HV);
       gl.viewport(0, 0, w, h);
       const asp = w / h, f = 1 / Math.tan(0.42), cerca = 0.1, lejos = 10, d = 2.15;
       const P = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (lejos + cerca) / (cerca - lejos), -1, 0, 0, (2 * lejos * cerca) / (cerca - lejos), 0]);
@@ -156,12 +167,13 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
       gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
       dibujarTodo();
     }
-    return { gl, pintar };
+    return { gl, pintar, punto };
   }
 
   async function crear(canvas, url, { color = '#5ff5ff' } = {}) {
     const m = await bajar(url);
-    const { gl, pintar } = motor(canvas, m, color);
+    const { gl, pintar, punto } = motor(canvas, m, color);
+    const marcas = [];
     let yaw = 0.7, pitch = 0.32, vivo = true, visible = true, flash = 0, muerta = 0, arrastre = null, ult = 0, quieto = 0;
     const t0 = performance.now();
     function dibujar(ahora) {
@@ -175,7 +187,8 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!arrastre && ahora > quieto) yaw += dt * 0.35;
       flash = Math.max(0, flash - dt * 3);
-      pintar(w, h, yaw, pitch, (ahora - t0) / 1000, flash, muerta);
+      for (const k of marcas) k.f = Math.max(0, k.f - dt * 2.5);
+      pintar(w, h, yaw, pitch, (ahora - t0) / 1000, flash * 0.35, muerta, marcas);
     }
     requestAnimationFrame(dibujar);
     let alPerder = null;
@@ -194,7 +207,20 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     let io = null;
     if (window.IntersectionObserver) { io = new IntersectionObserver((es) => { visible = es[0].isIntersecting; }); io.observe(canvas); }
     return {
-      golpe() { flash = 1; },
+      // impacto en un punto de la nave: brilla y deja la zona quemada (cuanto más golpes, más se quema)
+      golpe(fuerza = 1) {
+        flash = 1;
+        // los golpes se concentran en pocas zonas, que se van quemando
+        const p = punto();
+        let k = marcas.length >= 3 && Math.random() < 0.65 ? marcas[Math.floor(Math.random() * marcas.length)]
+          : marcas.find((x) => Math.hypot(x.p[0] - p[0], x.p[1] - p[1], x.p[2] - p[2]) < x.r * 0.8);
+        if (!k) {
+          if (marcas.length >= 8) marcas.sort((a, b) => a.b - b.b).shift();
+          k = { p, r: 0.16 + Math.random() * 0.1, f: 0, b: 0 }; marcas.push(k);
+        }
+        k.f = 1; k.b = Math.min(1, k.b + 0.22 * fuerza);
+      },
+      reparar() { marcas.length = 0; },
       destruida(si) { muerta = si ? 1 : 0; },
       parar() { vivo = false; if (io) io.disconnect(); const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); },
       triangulos: m.nt,

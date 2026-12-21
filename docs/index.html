@@ -171,6 +171,21 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
 .dl{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:52px;border-radius:12px;background:var(--acc);color:#111;font:700 17px Oxanium,sans-serif;text-decoration:none;margin:6px 0}
 .dl.sec{background:var(--pan2);color:var(--ink);border:1px solid var(--line)}
 .ios{font-size:13px;color:var(--mut)}
+
+/* 3.2: duelo, planos que busco, aviso de datos nuevos, menú con más pestañas */
+@media(max-width:1099px){nav{overflow-x:auto;grid-auto-columns:minmax(62px,1fr);scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{font-size:12px}}
+@media(min-width:1100px){nav a{padding:0 14px}}
+.duelo{border:1px solid var(--line);border-radius:16px;padding:12px;margin:0 0 14px;background:#0b1316}
+.du-h{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px}.du-h .hn-barras{display:none}
+.du-vs{font:700 22px Oxanium,sans-serif;color:var(--acc)}
+.du-n{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-weight:700;margin:4px 0 8px}.du-n span:last-child{text-align:right;color:#ff8a5f}.du-n span:first-child{color:#5ff5ff}
+.du-t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.du-t td,.du-t th{padding:6px 4px;border-top:1px solid var(--line)}
+.du-t th{font-weight:500;color:var(--mut);text-align:center;font-size:13px}.du-t th small{display:block;color:var(--acc);font-size:11px}
+.du-t td:first-child{text-align:left}.du-t td:last-child{text-align:right}.du-t td.gana{color:#7dffa8;font-weight:700}
+.du-r{margin:10px 0}
+details.pl summary{display:flex;align-items:flex-start;gap:8px}details.pl summary>span{flex:1}.star{background:none;border:0;font-size:20px;line-height:1;cursor:pointer;padding:2px;color:#ffd75f}
+.aviso-datos{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:20;background:#0f2a30;border:1px solid var(--acc);border-radius:14px;padding:10px 14px;max-width:92vw;box-shadow:0 8px 30px #0008}
+@media(min-width:1100px){.aviso-datos{bottom:auto;top:76px}}
 </style>
 </head>
 <body>
@@ -238,7 +253,7 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
     <h2>Guardar equipamiento</h2>
     <p class="note" id="cfgEd" hidden style="margin-top:0"></p>
     <div class="row"><input id="saveName" style="flex:1 1 200px" maxlength="60" aria-label="Nombre del equipamiento"><button class="btn pri" id="save">Guardar</button><button class="btn" id="saveNew" hidden>Guardar como nueva</button></div>
-    <div class="row" style="margin-top:8px"><button class="btn" id="toHg">+ Guardar en mi hangar</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="toHg">+ Guardar en mi hangar</button><button class="btn" id="shareEq">🔗 Compartir con un enlace</button></div>
     <form id="qHg" class="ed grid2" style="margin-top:10px">
       <label>Origen<select id="qOrig"><option value="pledge">Pledge ($)</option><option value="ingame">En el juego (aUEC)</option><option value="other">Otra</option></select></label>
       <label>Seguro<select id="qIns"><option value="">Sin indicar</option><option>LTI</option><option>120 meses</option><option>72 meses</option><option>24 meses</option><option>6 meses</option><option>Ninguno</option></select></label>
@@ -356,9 +371,12 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
   <div class="card">
     <h2>Comparar equipamientos</h2>
     <p class="note" style="margin-top:0" id="cmpNote"></p>
+    <div id="duelo" class="duelo" hidden></div>
     <div id="cl"></div>
   </div>
 </section>
+<section id="v-mineria"><div id="minRoot"></div></section>
+<section id="v-ranking"><div id="rkRoot"></div></section>
 <p class="note" id="foot"></p>
 </main>
 
@@ -377,11 +395,14 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
   <a href="#armas" data-v="armas"><svg viewBox="0 0 24 24"><path d="M3 12h13M16 8v8M19 10v4M3 9v6"/></svg>Armas</a>
   <a href="#comparar" data-v="comparar"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</a>
   <a href="#planos" data-v="planos"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11M12 13h5M12 16h5"/></svg>Planos</a>
+  <a href="#mineria" data-v="mineria"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-3 1-4-4zM13 7L4 16l4 4 9-9M8 20l-4-4"/></svg>Minería</a>
+  <a href="#ranking" data-v="ranking"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16v-4M10 16V8M14 16v-6M18 16V5"/></svg>Ranking</a>
   <a href="#vs" data-v="vs"><svg viewBox="0 0 24 24"><path d="M4 4l7 7M20 4l-7 7M4 20l6-6M20 20l-6-6M9 15l6-6"/></svg>VS</a>
   <a href="#copiloto" data-v="copiloto" id="navCop" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Copiloto</a>
 </nav>
 
-<script src="holo3d.js"></script><script src="holo-nave.js"></script>
+<script src="holo3d.js"></script>
+<script src="extra.js" defer></script><script src="holo-nave.js"></script>
 <script src="vs.js"></script>
 <script>
 {
@@ -481,6 +502,17 @@ function bindHangar(){
     catch(x){$('#bkMsg').textContent='Ese texto no es una copia de seguridad válida de ProteoDPS.'}};
 }
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+// Compartir: el equipamiento va dentro del enlace (?eq=...), sin servidor. Quien lo abre lo ve tal cual.
+const b64url=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64url=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));
+function eqCodigo(){return b64url(JSON.stringify({v:1,n:$('#saveName').value.trim(),s:S.ship,h:S.hps.map(h=>h.w||''),c:S.cp.map(h=>h.w||''),m:S.mp.map(h=>[h.sk,h.ms]),o:S.modsShip===S.ship?S.mods||{}:{}}))}
+function eqCargar(code){
+  try{const j=JSON.parse(unb64url(code));if(!shipById(j.s))return null;
+    const hps=stockHps(j.s),cp=stockCp(j.s),mp=stockMp(j.s);
+    (j.h||[]).forEach((w,i)=>{if(hps[i])hps[i].w=w||null});(j.c||[]).forEach((w,i)=>{if(cp[i])cp[i].w=w||null});
+    (j.m||[]).forEach((x,i)=>{if(mp[i]&&Array.isArray(x)){mp[i].sk=x[0];if(Array.isArray(x[1]))mp[i].ms=x[1]}});
+    push();S.ship=j.s;S.hps=hps;S.cp=cp;S.mp=mp;S.mods=j.o||{};S.modsShip=j.s;S.cur=null;S.cfg=null;
+    const n=String(j.n||'').slice(0,60)||`${shipById(j.s).n} compartida`;$('#saveName').value=n;$('#saveName').dataset.touched=1;return n}catch(e){return null}}
 const push=()=>{hist.push(JSON.stringify({ship:S.ship,hps:S.hps,cp:S.cp,mp:S.mp,mods:S.mods||{},modsShip:S.modsShip}));if(hist.length>60)hist.shift()};
 const shipById=id=>SHIPS.find(s=>s.id===id);
 const CTN={Shield:'Escudo',PowerPlant:'Planta de energía',Cooler:'Refrigerador',QuantumDrive:'Motor cuántico',Radar:'Radar'};
@@ -694,16 +726,40 @@ function renderList(){
   <form class="ed grid2" data-f="${esc(w.id)}"><label>Daño por disparo<input name="a" type="number" step="any" min="0" value="${+w.a.toFixed(2)}"></label><label>Disparos/min<input name="r" type="number" step="any" min="1" value="${w.r}"></label><div class="row" style="align-self:end"><button class="btn pri">Guardar</button></div></form></div>`).join(''):'<p class="empty">Ninguna arma coincide.</p>';
 }
 
+let DUE=[],DUH=[];
+// Duelo: dos equipamientos lado a lado, con su holograma y en qué gana cada uno
+function ttkContra(o,id){const t0=S.t,s=shipById(id);if(!s)return ttk(o);S.t={n:s.n,sh:s.sh,hu:s.hu,abP:s.abP,rE:s.rE,rP:s.rP,rD:s.rD,mE:s.mE,mP:s.mP,ar:s.ar,rg:s.rg};const k=ttk(o);S.t=t0;return k}
+function renderDuelo(){
+  const el=$('#duelo');DUE=DUE.filter(id=>S.saved.some(x=>x.id===id));DUH.forEach(h=>h.quitar&&h.quitar());DUH=[];
+  if(DUE.length<2){el.hidden=true;el.innerHTML=DUE.length?'':'';if(DUE.length===1){el.hidden=false;el.innerHTML='<p class="note" style="margin:0">Elige otro equipamiento con «⚔️ Al duelo» para compararlos cara a cara.</p>'}return}
+  const [A,B]=DUE.map(id=>S.saved.find(x=>x.id===id)).map(x=>({...x,o:totals(x.hps),s:shipById(x.ship)}));
+  const kA=ttk(A.o),kB=ttk(B.o),vsA=ttkContra(A.o,B.ship),vsB=ttkContra(B.o,A.ship);
+  const fila=(t,a,b,mejor,f=fmt)=>{const g=a===b?0:(mejor==='+'?a>b:a<b)?1:2;const pct=a&&b&&isFinite(a)&&isFinite(b)?Math.round(Math.abs(a-b)/Math.min(a,b)*100):0;
+    return `<tr><td class="${g===1?'gana':''}">${f(a)}</td><th>${t}${g&&pct?`<small>${g===1?'◀':''} ${pct} % ${g===2?'▶':''}</small>`:''}</th><td class="${g===2?'gana':''}">${f(b)}</td></tr>`};
+  el.hidden=false;
+  el.innerHTML=`<div class="du-h"><div id="duA"></div><b class="du-vs">VS</b><div id="duB"></div></div>
+   <div class="du-n"><span>${esc(A.name)}</span><span>${esc(B.name)}</span></div>
+   <table class="du-t">${fila('DPS '+(S.mode==='s'?'sostenido':'ráfaga'),A.o.dps,B.o.dps,'+')}${fila('Daño por ráfaga',A.o.alpha,B.o.alpha,'+')}
+   ${fila('TTK contra '+esc(S.t.n),kA.t,kB.t,'-',tfmt)}${fila('Munición',A.o.ammo,B.o.ammo,'+',v=>isFinite(v)?tfmt(v):'∞')}
+   ${fila('Escudo de la nave',A.s?.sh||0,B.s?.sh||0,'+')}${fila('Casco de la nave',A.s?.hu||0,B.s?.hu||0,'+')}
+   ${fila('Tarda en matar a la otra',vsA.t,vsB.t,'-',tfmt)}</table>
+   <p class="note du-r">${!isFinite(vsA.t)&&!isFinite(vsB.t)?'Ninguna puede destruir a la otra con estas armas.':vsA.t===vsB.t?'Empate: las dos tardan lo mismo.':`Cara a cara gana <b>${esc((vsA.t<vsB.t?A:B).name)}</b>: destruye a la otra en ${tfmt(Math.min(vsA.t,vsB.t))}${isFinite(Math.max(vsA.t,vsB.t))?` (la otra necesitaría ${tfmt(Math.max(vsA.t,vsB.t))})`:''}.`} Con tu precisión (${S.acc} %) y escudos de serie.</p>
+   <button class="btn" id="duX">Quitar el duelo</button>`;
+  [[A,'#duA','#5ff5ff'],[B,'#duB','#ff8a5f']].forEach(([x,sel,col])=>{if(!window.HoloNave)return;const h=HoloNave.crear({nombre:x.s?.n||'',foto:img(x.ship).then(o=>o||fotoWiki(x.ship)||pedirFoto(x.ship)).catch(()=>fotoWiki(x.ship)),color:col,modelo:window.Holo3D?Holo3D.modelo(x.ship):null});
+    h.estado({escudo:1,casco:1,escudoHp:x.s?.sh,cascoHp:x.s?.hu});$(sel).append(h.el);DUH.push(h)});
+}
 function renderCmp(){
   reW();
   const miss=S.saved.filter(x=>!IMG.has(x.ship));if(miss.length)Promise.all(miss.map(x=>img(x.ship))).then(()=>{if(location.hash==='#comparar')renderCmp()});
   $('#cmpNote').textContent=`Modo ${S.mode==='s'?'sostenido':'ráfaga'}, contra ${S.t.n}, precisión ${S.acc} %${S.tur?', con torretas':''}.`;
-  const L=S.saved.map(s=>({...s,o:totals(s.hps)}));
+  S.saved.forEach(c=>{c.id??=cfgId()});const L=S.saved.map(s=>({...s,o:totals(s.hps)}));
   const mx=Math.max(1,...L.map(x=>x.o.dps));
+  L.forEach(x=>{x.id??=cfgId()});
   $('#cl').innerHTML=L.length?L.map((x,i)=>{const k=ttk(x.o);const u=pic(x.ship),lu=logoUrl(shipById(x.ship)?.m);return `<div class="cmp"><div class="top"><div class="row" style="flex-wrap:nowrap"><div class="thumb${!u&&lu?' lg':''}" style="${u?`background-image:url('${u}')`:lu?`background-image:url('${lu}')`:''}"></div><h3 style="margin:0;font-size:16px">${esc(x.name)}</h3></div><span class="num" style="font-size:22px;font-weight:700;color:var(--acc)">${fmt(x.o.dps)}</span></div>
   <div class="bar">${['E','P','D'].map(t=>`<i style="width:${x.o[t]/mx*100}%;background:${TC[t]}"></i>`).join('')}</div>
   <div class="meta">Ráfaga ${fmt(x.o.alpha)} · TTK ${tfmt(k.t)} · ${x.hps.length} anclajes</div>
-  <div class="row" style="margin-top:6px"><button class="btn" data-l="${i}">Cargar</button><button class="btn" data-dl="${i}">Eliminar</button></div></div>`}).join(''):'<p class="empty">Aún no has guardado equipamientos. Guárdalos desde «Equipar».</p>';
+  <div class="row" style="margin-top:6px"><button class="btn" data-l="${i}">Cargar</button><button class="btn" data-dl="${i}">Eliminar</button><button class="btn${DUE.includes(x.id)?' pri':''}" data-du="${x.id}" aria-pressed="${DUE.includes(x.id)}">⚔️ ${DUE.includes(x.id)?'En el duelo':'Al duelo'}</button></div></div>`}).join(''):'<p class="empty">Aún no has guardado equipamientos. Guárdalos desde «Equipar».</p>';
+  renderDuelo();
 }
 
 // ---------- Copiloto (solo app de PC; en la web con ?copiloto para probar) ----------
@@ -726,13 +782,15 @@ function loadCop(){return copP||(copP=(async()=>{
 })())}
 // ---------- Planos de crafteo (datos del juego: tools/planos_app.py) ----------
 let PL=null,PLp=null,PLf='',PLs='',PLopen=new Set();
-const PLG=[['','Todo'],['fpsgear/weapons','Armas personales'],['fpsgear/armour','Armaduras y trajes'],['fpsgear/ammo','Munición'],['fpsgear/attachments','Accesorios'],['fpsgear/utility','Utilidad'],['vehiclegear/weapons','Armas de nave'],['vehiclegear','Componentes de nave'],['missionitems','Objetos de misión']];
+const QKEY='proteo-quiero',QUIERO=new Set((()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}})());
+const qGuardar=()=>{try{localStorage.setItem(QKEY,JSON.stringify([...QUIERO]))}catch(e){}};
+const PLG=[['','Todo'],['quiero','⭐ Los que busco'],['fpsgear/weapons','Armas personales'],['fpsgear/armour','Armaduras y trajes'],['fpsgear/ammo','Munición'],['fpsgear/attachments','Accesorios'],['fpsgear/utility','Utilidad'],['vehiclegear/weapons','Armas de nave'],['vehiclegear','Componentes de nave'],['missionitems','Objetos de misión']];
 const PLC={weapons:'Armas',armour:'Armadura',ammo:'Munición',attachments:'Accesorios',utility:'Utilidad',launcher:'Lanzador',lmg:'Ametralladora',melee:'Cuerpo a cuerpo',pistol:'Pistola',rifle:'Fusil',shotgun:'Escopeta',smg:'Subfusil',sniper:'Francotirador',combat:'Combate',cosmonaut:'Cosmonauta',engineer:'Ingeniero',environment:'Entorno',explorer:'Explorador',flightsuit:'Traje de vuelo',hunter:'Cazador',medic:'Médico',miner:'Minero',racer:'Piloto de carreras',radiation:'Radiación',salvager:'Chatarrero',stealth:'Sigilo',undersuit:'Traje interior',heavy:'pesada',medium:'media',light:'ligera',ballistic:'Balística',electron:'Electrón',laser:'Láser',plasma:'Plasma',barrel:'Cañón',optics:'Miras',underbarrel:'Bajo cañón',cooler:'Refrigerador',mininglaser:'Láser de minería',powerplant:'Planta de energía',quantumdrive:'Motor cuántico',radar:'Radar',refuelling:'Repostaje',nozzle:'Boquilla',salvage:'Salvamento',shield:'Escudo',tractorbeam:'Rayo tractor',cannon:'Cañón',gatling:'Gatling',massdriver:'Mass driver',repeater:'Repetidor',scatter:'Escopeta',distortion:'Distorsión',missionitems:'Objetos de misión',fpsgear:'Personal',vehiclegear:'Nave'};
 const plCat=c=>c.split('/').filter((x,i,a)=>!(i===0&&a.length>1&&(x==='fpsgear'||x==='vehiclegear'))).map(x=>/^size(\d)$/.test(x)?'S'+x.slice(4):PLC[x]||x).join(' · ');
 const plTime=s=>s<60?Math.round(s)+' s':s<3600?Math.round(s/60)+' min':(s/3600).toFixed(1).replace('.0','')+' h';
 const plScu=q=>q>=1?(+q.toFixed(2))+' SCU':Math.round(q*100)+' cSCU';
 const GRP={mano:'a mano con multiherramienta',roc:'con ROC',nave:'con nave'};
-function loadPlanos(){return PLp||(PLp=fetch('planos.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{PL=j;
+function loadPlanos(){return PLp||(PLp=datos('planos.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{PL=j;
   for(const b of j.bp){const ms=new Set();const walk=n=>{if(Array.isArray(n))ms.add(j.res[n[0]]);else if(n.o)n.o.forEach(walk)};
     b[4].forEach(t=>{const r=j.rec[t];r.c.forEach(walk);r.op.forEach(walk)});
     b.txt=(b[0]+' '+plCat(j.cat[b[1]])+' '+[...ms].join(' ')+' '+b[5].map(s=>j.mis[s[0]].join(' ')).join(' ')).toLowerCase()}
@@ -759,9 +817,9 @@ function plDetail(b){let h='';
   return h}
 function renderPlanos(){
   if(!PL){$('#plList').innerHTML='';loadPlanos().then(()=>{if(location.hash==='#planos')renderPlanos()}).catch(()=>{$('#plNote').textContent='No se han podido cargar los planos.'});return}
-  $('#plNote').innerHTML=`Datos sacados del juego (${esc(PL.ver)}): ${PL.bp.length} planos. Toca uno para ver sus materiales, en qué misión se consigue y dónde minar cada material.`;
+  $('#plNote').innerHTML=`Datos sacados del juego (${esc(PL.ver)}): ${PL.bp.length} planos. Toca uno para ver sus materiales, en qué misión se consigue y dónde minar cada material. Marca con ☆ los que buscas: el copiloto te avisará cuando aceptes una misión que puede darlos.`;
   $('#plF').innerHTML=PLG.map(([k,t])=>`<button class="chip" data-plf="${k}" aria-pressed="${PLf===k}">${t}</button>`).join('');
-  const inG=b=>{const c=PL.cat[b[1]];if(!PLf)return true;if(PLf==='vehiclegear')return c.startsWith('vehiclegear')&&!c.startsWith('vehiclegear/weapons');return c.startsWith(PLf)};
+  const inG=b=>{const c=PL.cat[b[1]];if(!PLf)return true;if(PLf==='quiero')return QUIERO.has(b[0]);if(PLf==='vehiclegear')return c.startsWith('vehiclegear')&&!c.startsWith('vehiclegear/weapons');return c.startsWith(PLf)};
   const subs=PLf?[...new Set(PL.bp.filter(inG).map(b=>PL.cat[b[1]]))].sort():[];
   if(subs.length<2)PLs='';
   $('#plS').innerHTML=subs.length>1?[['','Todas'],...subs.map(c=>[c,plCat(c).replace(/^(Armas|Armadura|Munición|Accesorios|Nave) · /,'')])].map(([k,t])=>`<button class="chip" data-pls="${esc(k)}" aria-pressed="${PLs===k}">${esc(t)}</button>`).join(''):'';
@@ -770,16 +828,18 @@ function renderPlanos(){
   const MAX=150;
   $('#plCount').textContent=L.length>MAX?`${L.length} planos (se muestran los ${MAX} primeros; busca para afinar)`:`${L.length} planos`;
   $('#plList').innerHTML=L.length?L.slice(0,MAX).map(b=>{const k=PL.bp.indexOf(b),r=PL.rec[b[4][0]];
-    return `<details class="pl" data-pl="${k}"${PLopen.has(k)?' open':''}><summary><span><b>${esc(b[0])}</b><small>${esc(plCat(PL.cat[b[1]]))}${b[2]!=null&&PL.cat[b[1]].startsWith('vehiclegear')?' · S'+b[2]:''} · ${r?plTime(r.t):''}${b[5].length?' · '+b[5].length+(b[5].length>1?' misiones':' misión'):''}</small></span></summary><div class="in">${PLopen.has(k)?plDetail(b):''}</div></details>`}).join(''):'<p class="empty">Ningún plano coincide.</p>'}
+    return `<details class="pl" data-pl="${k}"${PLopen.has(k)?' open':''}><summary><button type="button" class="star" data-q="${k}" aria-pressed="${QUIERO.has(b[0])}" title="Marcar como plano que busco">${QUIERO.has(b[0])?'⭐':'☆'}</button><span><b>${esc(b[0])}</b><small>${esc(plCat(PL.cat[b[1]]))}${b[2]!=null&&PL.cat[b[1]].startsWith('vehiclegear')?' · S'+b[2]:''} · ${r?plTime(r.t):''}${b[5].length?' · '+b[5].length+(b[5].length>1?' misiones':' misión'):''}</small></span></summary><div class="in">${PLopen.has(k)?plDetail(b):''}</div></details>`}).join(''):'<p class="empty">Ningún plano coincide.</p>'}
 $('#plQ').addEventListener('input',()=>{if(PL)renderPlanos()});
+$('#plList').addEventListener('click',e=>{const b=e.target.closest('.star');if(!b)return;e.preventDefault();const n=PL.bp[+b.dataset.q][0];
+  if(QUIERO.has(n))QUIERO.delete(n);else QUIERO.add(n);qGuardar();b.textContent=QUIERO.has(n)?'⭐':'☆';b.setAttribute('aria-pressed',QUIERO.has(n));if(PLf==='quiero')renderPlanos()});
 $('#plF').addEventListener('click',e=>{const b=e.target.closest('[data-plf]');if(!b)return;PLf=b.dataset.plf;PLs='';renderPlanos()});
 $('#plS').addEventListener('click',e=>{const b=e.target.closest('[data-pls]');if(!b)return;PLs=b.dataset.pls;renderPlanos()});
 $('#plList').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.pl'))return;const k=+d.dataset.pl;
   if(d.open){PLopen.add(k);const i=d.querySelector('.in');if(!i.innerHTML)i.innerHTML=plDetail(PL.bp[k])}else PLopen.delete(k)},true);
-window.ProteoPlanos={load:loadPlanos,get data(){return PL}};
+window.ProteoPlanos={load:loadPlanos,get data(){return PL},quiero:()=>new Set((()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}})())};
 
 function route(){
-  const V=['equipar','hangar','armas','comparar','planos','vs'];if(COP)V.push('copiloto');
+  const V=['equipar','hangar','armas','comparar','planos','vs','mineria','ranking'];if(COP)V.push('copiloto');
   const v=V.includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
@@ -882,6 +942,10 @@ function bind(){
   $('#tAb').onchange=e=>{S.t.abP=Math.min(100,Math.max(0,+e.target.value||0))/100;renderBuild()};
   $('#acc').oninput=e=>{S.acc=+e.target.value;renderBuild()};
   $('#saveName').oninput=e=>{e.target.dataset.touched=1};
+  $('#shareEq').onclick=async()=>{const url=SITE+'?eq='+eqCodigo()+'#equipar',n=$('#saveName').value.trim()||'Mi equipamiento';
+    try{if(navigator.share&&/Android|iPhone|iPad/i.test(navigator.userAgent)){await navigator.share({title:'ProteoDPS · '+n,text:n+' (ProteoDPS)',url});return}}catch(x){return}
+    try{await navigator.clipboard.writeText(url);$('#saveMsg').textContent='Enlace copiado. Pégalo a tus amigos: les abre esta nave con este equipamiento.'}
+    catch(x){prompt('Copia este enlace y pásaselo a tus amigos:',url)}};
   const newCfg=n=>{const he=curHg(),c={id:cfgId(),name:n,ship:S.ship,hg:he?he.id:undefined,...snap()};S.saved.push(c);S.cfg=c.id;return c};
   const svMsg=(n,he)=>$('#saveMsg').textContent=he?`«${n}» guardado en ${he.nick||shipById(he.ship).n} de tu hangar.`:`«${n}» guardado. Míralo en Comparar.`;
   $('#save').onclick=()=>{const n=$('#saveName').value.trim()||'Equipamiento',cf=curCfg(),he=curHg();
@@ -916,7 +980,9 @@ function bind(){
     e.target.reset();e.target.classList.remove('on');save();renderList()};
   $('#cl').onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.l){push();const x=S.saved[b.dataset.l];x.id??=cfgId();S.cfg=x.id;$('#saveName').value=x.name;$('#saveName').dataset.touched=1;S.cur=x.hg||null;loadCfg(x);location.hash='equipar';route()}
-    else if(b.dataset.dl){if(S.saved[+b.dataset.dl]?.id===S.cfg)S.cfg=null;S.saved.splice(+b.dataset.dl,1);save();renderCmp()}};
+    else if(b.dataset.dl){if(S.saved[+b.dataset.dl]?.id===S.cfg)S.cfg=null;S.saved.splice(+b.dataset.dl,1);save();renderCmp()}
+    else if(b.dataset.du){const id=b.dataset.du;DUE=DUE.includes(id)?DUE.filter(x=>x!==id):[...DUE,id].slice(-2);renderCmp();if(DUE.length===2)$('#duelo').scrollIntoView({behavior:'smooth',block:'start'})}};
+  $('#duelo').onclick=e=>{if(e.target.id==='duX'){DUE=[];renderCmp()}};
   $('#pkQ').oninput=pkRender;$('#pkX').onclick=()=>closePick();
   $('#sheet').onclick=e=>{if(e.target.id==='sheet')closePick()};
   $('#pkList').onclick=e=>{const b=e.target.closest('.it');if(!b)return;const f=PK.onPick,id=b.dataset.id;closePick();f(id)};
@@ -937,16 +1003,32 @@ function start(){
   $('#ver').textContent=`Star Citizen ${D.ver.split('.').slice(0,3).join('.').replace('-LIVE','')} LIVE · herramienta no oficial`;
   $('#foot').textContent=`Datos extraídos de los archivos del juego, versión ${D.ver} (vía scunpacked-data de la Star Citizen Wiki): ${BASE.length} armas y ${SHIPS.length} naves. Herramienta de fans, sin relación con Cloud Imperium Games.`;
   $('#load').remove();
+  {const vk='proteo-ver-datos',va=localStorage.getItem(vk);if(va&&va!==D.ver)setTimeout(()=>{const b=document.createElement('div');b.className='aviso-datos';b.innerHTML=`✨ Datos del juego actualizados: <b>${esc(D.ver)}</b> (antes ${esc(va)}).`;b.onclick=()=>b.remove();document.body.append(b);setTimeout(()=>b.remove(),9000)},800);try{localStorage.setItem(vk,D.ver)}catch(e){}}
+  // cada hora mira si han salido datos nuevos (parche) mientras la app está abierta
+  setInterval(async()=>{try{const r=await datos('data.json'),j=await r.json();if(j.ver&&j.ver!==D.ver&&!document.querySelector('.aviso-datos')){const b=document.createElement('div');b.className='aviso-datos';b.innerHTML=`✨ Hay datos nuevos del juego (${esc(j.ver)}). <button class="btn pri">Recargar</button>`;b.querySelector('button').onclick=()=>location.reload();document.body.append(b)}}catch(e){}},36e5);
   if(COP)$('#navCop').hidden=false;
-  bind();bindHangar();bindInst();route();
+  window.ProteoApp={get S(){return S},get D(){return D},totals,ttk,shipById,stockHps,fmt,tfmt,esc,pic,img,fotoWiki,pedirFoto,datos,save,
+    abrirNave:id=>{if(!shipById(id))return;push();S.cur=null;S.cfg=null;S.ship=id;S.hps=stockHps(id);S.cp=stockCp(id);S.mp=stockMp(id);delete $('#saveName').dataset.touched;save();location.hash='equipar'},
+    contra:id=>{setTarget(id);save()}};
+  bind();bindHangar();bindInst();
+  {const q=new URLSearchParams(location.search).get('eq');if(q){const n=eqCargar(q);history.replaceState(null,'',location.pathname+'#equipar');
+    if(n){save();setTimeout(()=>{$('#saveMsg').textContent=`Te han pasado «${n}». Si te gusta, pulsa Guardar.`;$('#saveMsg').scrollIntoView({block:'center'})},300)}}}
+  route();
   if('serviceWorker' in navigator&&location.protocol==='https:'&&location.hostname!=='appassets.androidplatform.net')navigator.serviceWorker.register('sw.js').catch(()=>{});
   fetch('fotos.json').then(r=>r.ok?r.json():{}).then(j=>{if(j&&typeof j==='object'){FOTOS=j;route();if(S.ship)renderPres()}}).catch(()=>{});
   fetch('logos/logos.json').then(r=>r.ok?r.json():{}).then(j=>{if(j&&typeof j==='object'){LOGO=j;route()}}).catch(()=>{});
 }
 
+// En la app de PC y de Android los datos van dentro, pero si hay internet se usan los de la web (más nuevos tras un parche)
+const WEBD='https://braisswc-stack.github.io/ProteoDPS-/',ENWEB=location.hostname==='braisswc-stack.github.io';
+async function datos(n){
+  const app=location.port==='47821'||location.hostname==='appassets.androidplatform.net'||location.protocol==='file:';
+  if(app){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);const r=await fetch(WEBD+n+'?v='+Math.floor(Date.now()/36e5),{signal:c.signal});clearTimeout(t);if(r.ok)return r}catch(e){}}
+  return fetch(n)}
+window.ProteoDatos=datos;
 (async()=>{
   try{
-    const r=await fetch('data.json');
+    const r=await datos('data.json');
     const rd=r.body.getReader();let got=0,ch=[];
     for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;$('#load').textContent=`Cargando datos del juego… ${Math.round(got/1024)} KB`}
     D=JSON.parse(new TextDecoder().decode(await new Blob(ch).arrayBuffer()));

@@ -188,7 +188,7 @@
         tC.textContent = cascoHp == null ? `${Math.round(fc * 100)} %` : num(cascoHp);
         el.querySelector('.hn-barra.cas').classList.toggle('baja', fc < 0.3);
         el.classList.toggle('muerta', fc <= 0);
-        if (v3d) v3d.destruida(fc <= 0);
+        if (v3d) { v3d.destruida(fc <= 0); if (fc >= 1 && v3d.reparar) v3d.reparar(); }
         return api;
       },
       impacto(tipo = 'E', donde = 'escudo') {
@@ -197,7 +197,7 @@
         void blanco.offsetWidth;
         blanco.classList.add('golpe');
         if (tipo === 'D') blanco.classList.add('golpe-D');
-        if (v3d && donde !== 'escudo') v3d.golpe();
+        if (v3d && donde !== 'escudo') v3d.golpe(tipo === 'D' ? 0.4 : 1);
         return api;
       },
     };

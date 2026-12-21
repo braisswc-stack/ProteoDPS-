@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 ZIP=${1:?Pasa la ruta del zip de binarios de Neutralinojs}
 rm -rf resources bin dist .tmp && mkdir -p resources bin
-cp ../docs/index.html ../docs/data.json ../docs/fotos.json ../docs/planos.json ../docs/holo3d.js ../docs/holo-nave.js ../docs/vs.js resources/
+cp ../docs/index.html ../docs/data.json ../docs/fotos.json ../docs/planos.json ../docs/holo3d.js ../docs/holo-nave.js ../docs/vs.js ../docs/extra.js ../docs/minar.json ../docs/precios.json resources/
 cp -r ../docs/logos ../docs/icons ../docs/copiloto resources/
 rm -rf resources/copiloto/vosk   # el motor de voz (55 MB) lo descarga la app la primera vez
 mkdir -p resources/js && cp vendor/neutralino.js resources/js/

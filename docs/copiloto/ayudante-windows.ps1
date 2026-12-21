@@ -755,6 +755,33 @@ public static class ProteoCopiloto {
         lastEvt = t; lastEvtT = DateTime.Now;
         Out("EVENT " + Convert.ToBase64String(Encoding.UTF8.GetBytes(t)));
     }
+    // Lineas de Game.log para las estadisticas de la sesion, los avisos de planos y la version del juego
+    static readonly string[] statKeys = { "<Vehicle Destroyed>", "playerGEID=", "<Join PU>", "Branch:", "Changelist:", "CLocalMissionPhaseMarker::CreateMarker", "<SystemQuit>", "CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement" };
+    static string lastStat = "";
+    public static void StatLine(string line) {
+        foreach (string k in statKeys) {
+            if (line.IndexOf(k, StringComparison.Ordinal) < 0) continue;
+            if (k.StartsWith("CSCActorCorpse") && line.IndexOf("body_01", StringComparison.Ordinal) < 0) return;
+            string t = line.Trim(); if (t.Length > 700) t = t.Substring(0, 700);
+            if (t == lastStat) return; lastStat = t;
+            Out("GLOG " + Convert.ToBase64String(Encoding.UTF8.GetBytes(t)));
+            return;
+        }
+    }
+    // Voz de Windows (para leer textos que cambian, como el resumen de la sesion)
+    static System.Speech.Synthesis.SpeechSynthesizer tts;
+    public static void Speak(string b64) {
+        try {
+            string t = Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+            if (tts == null) {
+                tts = new System.Speech.Synthesis.SpeechSynthesizer();
+                foreach (System.Speech.Synthesis.InstalledVoice v in tts.GetInstalledVoices())
+                    if (v.Enabled && v.VoiceInfo.Culture.Name.StartsWith("es", StringComparison.OrdinalIgnoreCase)) { tts.SelectVoice(v.VoiceInfo.Name); break; }
+                tts.Rate = 1;
+            }
+            tts.SpeakAsyncCancelAll(); tts.SpeakAsync(t);
+        } catch (Exception e) { Out("ERR TTS " + e.Message); }
+    }
     public static string WatchLog(string path) {
         logPath = path;
         if (lth != null) return "LOGWATCH " + path;
@@ -771,7 +798,7 @@ public static class ProteoCopiloto {
                                 fs.Seek(posn, SeekOrigin.Begin);
                                 byte[] b = new byte[Math.Min(fs.Length - posn, 4 << 20)];
                                 int r = fs.Read(b, 0, b.Length); posn += r;
-                                foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) { ShipLine(l); EventLine(l); }
+                                foreach (string l in Encoding.UTF8.GetString(b, 0, r).Split('\n')) { ShipLine(l); EventLine(l); StatLine(l); }
                             }
                         }
                     } else { if (posn != 0) Out("LOGMISSING " + p); posn = 0; }
@@ -1127,6 +1154,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'HOLOMCFG' { [Holo]::Config(1, $p[1], $p[2]) }
             'HOLOOFF' { [Holo]::Hide(0); [Holo]::Hide(1); [ShipHolo]::Hide() }
             'HOLONAVE' { [ShipHolo]::Show([int]$p[1], $p[2]) }
+            'TTS' { [ProteoCopiloto]::Speak($p[1]) }
             'PLAY' { [ProteoCopiloto]::PlayFile((($p[1..($p.Length - 1)]) -join ' ')) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }

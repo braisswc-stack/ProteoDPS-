@@ -228,6 +228,12 @@ for m in mis:
     if k not in key:
         key[k] = len(mtab); mtab.append(m)
     remap.append(key[k])
+# nombre interno de cada contrato (el que sale en Game.log al aceptarlo) -> mision
+srcmis = R['mis'] if len(sys.argv) > 4 else d['mis']
+dbg = {}
+for i, m in enumerate(srcmis):
+    if len(m) > 2 and m[2]:
+        dbg[m[2]] = remap[i]
 for b in d['bp']:
     best = {}
     for mi, p in b[5]:
@@ -237,7 +243,7 @@ for b in d['bp']:
 
 out = {
     'ver': d['ver'], 'res': res, 'rb': [base(n) for n in res], 'cat': d['cat'], 'rec': d['rec'],
-    'bp': d['bp'], 'mis': mtab, 'mine': mine, 'nota': NOTA,
+    'bp': d['bp'], 'mis': mtab, 'dbg': dbg, 'mine': mine, 'nota': NOTA,
 }
 json.dump(out, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('planos', len(out['bp']), 'materiales con mineria', len(mine), sorted(mine))
