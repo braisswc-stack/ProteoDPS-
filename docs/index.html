@@ -603,7 +603,8 @@ function holoEq(){
   if(HEQ.h&&HEQ.h.quitar)HEQ.h.quitar();
   HEQ.id=S.ship;
   const modelo=window.Holo3D?Holo3D.modelo(S.ship):null;
-  HEQ.h=HoloNave.crear({nombre:s.n,foto:pic(S.ship),color:'#5ff5ff',modelo});
+  const id=S.ship,foto=img(id).then(own=>own||fotoWiki(id)||pedirFoto(id)).catch(()=>fotoWiki(id));
+  HEQ.h=HoloNave.crear({nombre:s.n,foto,color:'#5ff5ff',modelo});
   caja.replaceChildren(HEQ.h.el);
   $('#holoEqNota').textContent='Cargando el modelo 3D…';
   Promise.resolve(modelo).then(u=>{if(HEQ.id!==s.id)return;$('#holoEqNota').textContent=u?'Modelo 3D sacado de los archivos del juego. Arrastra para girarlo. La primera vez se descarga (hace falta internet); luego queda guardado.':'Todavía no hay modelo 3D de esta nave: sale su foto en modo holograma.'});

@@ -113,7 +113,8 @@
     const nave = el.querySelector('.hn-nave');
     const escudo = el.querySelector('.hn-escudo');
     // Prueba las fotos en orden; si ninguna carga, se queda la silueta
-    const lista = [foto, ...fotos].filter(Boolean);
+    // foto puede ser una URL o una promesa de URL (si la foto aún se está buscando)
+    let lista = [];
     const probar = (i) => {
       if (i >= lista.length) return;
       const img = new Image();
@@ -123,7 +124,7 @@
       img.onerror = () => probar(i + 1);
       img.src = lista[i];
     };
-    probar(0);
+    Promise.resolve(foto).then((f) => { lista = [f, ...fotos].filter(Boolean); probar(0); }, () => { lista = fotos.filter(Boolean); probar(0); });
 
     // Modelo 3D de la nave (sacado de los archivos del juego): si carga, sustituye a la foto en modo holograma
     let v3d = null, quitado = false;
