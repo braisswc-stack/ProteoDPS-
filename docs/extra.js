@@ -46,6 +46,8 @@
   // si subir el valor es bueno para el minero
   const BUENO = { resistance: -1, laser_instability: -1, optimal_charge_window_size: 1, optimal_charge_rate: 1, all_charge_rates: 1, inert_materials: -1, shatter_damage: -1, cluster_factor: 1, catastrophic_charge_rate: -1, extraction_throughput: 1 };
 
+  // láseres que solo lleva una nave (Pitman de la Golem, el de la Hyun): solo se ofrecen en esa nave
+  const propio = (l, naveId) => { const m = /_(Golem|Hyun)_/i.exec(l.id); return !m || new RegExp(m[1], 'i').test(naveId || ''); };
   function cabezales(d) {
     const nv = d.nv.find((n) => n.id === M.nave);
     if (nv) return nv.cab.map(([s, l]) => ({ s, stock: l, fijo: /Golem/i.test(nv.id) }));
@@ -54,7 +56,7 @@
   function estadoCab(d, i, c) {
     M.cab ??= [];
     const e = (M.cab[i] ??= {});
-    const L = d.l.filter((l) => l.s === c.s);
+    const L = d.l.filter((l) => l.s === c.s && propio(l, M.nave));
     if (!L.some((l) => l.id === e.l)) e.l = c.stock && L.some((l) => l.id === c.stock) ? c.stock : L[0]?.id;
     if (c.fijo) e.l = c.stock;
     const las = d.l.find((l) => l.id === e.l) || L[0];
@@ -82,7 +84,7 @@
   // el mejor láser y módulos de un tamaño para la resistencia dada (los activos cuentan como encendidos)
   function mejor(d, s, res) {
     let best = null;
-    const L = d.l.filter((l) => l.s === s), MO = d.mo.filter((m) => !m.roc);
+    const L = d.l.filter((l) => l.s === s && propio(l, M.nave)), MO = d.mo.filter((m) => !m.roc);
     for (const l of L) {
       const combos = [[]];
       for (let k = 0; k < l.ms; k++) { const n = []; for (const c of combos) for (let j = c.length ? MO.indexOf(c[c.length - 1]) : 0; j < MO.length; j++) n.push([...c, MO[j]]); combos.splice(0, combos.length, ...n); }
@@ -97,8 +99,8 @@
   }
 
   // Todas las combinaciones láser + módulos de un tamaño, con sus números (los módulos activos cuentan encendidos)
-  function combos(d, s, fijo) {
-    const L = d.l.filter((l) => l.s === s && (!fijo || l.id === fijo)), MO = d.mo.filter((m) => !m.roc), out = [];
+  function combos(d, s, fijo, naveId) {
+    const L = d.l.filter((l) => l.s === s && (!fijo || l.id === fijo) && propio(l, naveId)), MO = d.mo.filter((m) => !m.roc), out = [];
     for (const l of L) {
       let cs = [[]];
       for (let k = 0; k < l.ms; k++) { const n = []; for (const c of cs) for (let j = c.length ? MO.indexOf(c[c.length - 1]) : 0; j < MO.length; j++) n.push([...c, MO[j]]); cs = n; }
@@ -122,7 +124,7 @@
     { k: 'pasivo', t: '♻️ Sin gastar consumibles', d: 'Solo módulos pasivos (no se gastan): lo mejor para minar horas sin reponer.', sc: (x) => x.kg(35), filtro: (x) => x.act === 0 },
   ];
   function recomendar(d, nave) {
-    const c0 = nave.cab[0], fijo = /Golem/i.test(nave.id) ? c0[1] : null, C = combos(d, c0[0], fijo);
+    const c0 = nave.cab[0], fijo = /Golem/i.test(nave.id) ? c0[1] : null, C = combos(d, c0[0], fijo, nave.id);
     const R = OBJ.map((o) => { const L = C.filter(o.filtro || (() => true)); let b = null; for (const x of L) if (!b || o.sc(x) > o.sc(b)) b = x; return { o, b }; }).filter((r) => r.b);
     // si dos objetivos dan el mismo equipo, se juntan en una sola tarjeta
     const out = [];

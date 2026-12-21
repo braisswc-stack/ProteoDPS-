@@ -41,7 +41,10 @@ for x in lista('WeaponMining'):
     if not lp.get('max'):
         continue
     mm = ml.get('modifier_map') or {}
-    laseres.append({'id': d['class_name'], 'n': re.sub(r'\s*Mining Laser$', '', d['name']), 'm': (d.get('manufacturer') or {}).get('name', ''),
+    nombre = re.sub(r'\s*Mining Laser$', '', d['name'])
+    if nombre.lower().startswith('mining_laser'):
+        nombre = 'Hyun S1 (Gatac)' if 'hyun' in nombre.lower() else nombre
+    laseres.append({'id': d['class_name'], 'n': nombre, 'm': (d.get('manufacturer') or {}).get('name', ''),
                     's': d.get('size'), 'p': lp['max'], 'pmin': lp.get('min'), 'ex': ml.get('extraction_throughput'),
                     'ro': ml.get('optimal_range'), 'rm': ml.get('maximum_range'), 'ms': ml.get('module_slots') or 0,
                     'mod': {k: mm[k] for k in MODS if mm.get(k)}})
@@ -66,7 +69,7 @@ for x in lista('Gadget'):
 data = json.load(open(sys.argv[2] if len(sys.argv) > 2 else 'docs/data.json', encoding='utf-8'))
 naves = []
 for sh in data['s']:
-    if not re.search(r'Prospector|MOLE|Golem|Arrastra|ORIG_Orion', sh['id'], re.I):
+    if not re.search(r'Prospector|MOLE|Golem|Arrastra|ORIG_Orion|GAMA_Hyun', sh['id'], re.I):
         continue
     try:
         v = bajar(B + 'vehicles/' + sh['id'])['data']
@@ -76,8 +79,8 @@ for sh in data['s']:
     def walk(ps):
         for p in ps or []:
             eq = p.get('equipped_item') or {}
-            if p.get('type') == 'WeaponMining':
-                heads.append([(p.get('sizes') or {}).get('max'), eq.get('class_name')])
+            if p.get('type') == 'WeaponMining' or (eq.get('class_name') or '').startswith('Mining_Laser'):
+                heads.append([(p.get('sizes') or {}).get('max') or eq.get('size'), eq.get('class_name')])
             walk(p.get('ports')); walk(eq.get('ports'))
     walk(v.get('ports'))
     if heads:
