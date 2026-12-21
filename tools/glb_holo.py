@@ -64,6 +64,11 @@ def matriz(nd):
 def juntar(g, bin_):
     """Aplana la escena: todas las mallas con su transformacion, en un solo monton de triangulos."""
     P, F, nv = [], [], 0
+    cache = {}
+    def acc(i):
+        if i not in cache:
+            cache[i] = accesor(g, bin_, i)
+        return cache[i]
     escena = g['scenes'][g.get('scene', 0)]
     pila = [(n, np.eye(4)) for n in escena['nodes']]
     while pila:
@@ -86,12 +91,16 @@ def juntar(g, bin_):
             for pr in g['meshes'][nd['mesh']]['primitives']:
                 if pr.get('mode', 4) != 4 or 'POSITION' not in pr['attributes']:
                     continue
-                v = accesor(g, bin_, pr['attributes']['POSITION']).astype(np.float64)
-                f = (accesor(g, bin_, pr['indices']).reshape(-1) if 'indices' in pr else np.arange(len(v))).astype(np.int64)
-                f = f[:len(f) // 3 * 3].reshape(-1, 3)
+                pos = acc(pr['attributes']['POSITION'])
+                f = (acc(pr['indices']).reshape(-1) if 'indices' in pr else np.arange(len(pos))).astype(np.int64)
+                f = f[:len(f) // 3 * 3]
+                # muchas piezas comparten una lista de vertices enorme: solo se cogen los que usa esta pieza
+                u, inv = np.unique(f, return_inverse=True)
+                v = pos[u].astype(np.float64)
+                f = inv.reshape(-1, 3)
                 for Mi in mats:
                     w = v @ Mi[:3, :3].T + Mi[:3, 3]
-                    P.append(w); F.append(f + nv); nv += len(w)
+                    P.append(w.astype(np.float32)); F.append((f + nv).astype(np.int64)); nv += len(w)
         for c in nd.get('children', []):
             pila.append((c, M))
     if not P:
@@ -100,8 +109,11 @@ def juntar(g, bin_):
 
 
 def soldar(P, F, paso):
-    q = np.round(P / paso).astype(np.int64)
-    _, idx, inv = np.unique(q, axis=0, return_index=True, return_inverse=True)
+    # une vertices repetidos (misma posicion redondeada); clave de 21 bits por eje en un solo int64
+    q = np.floor((P - P.min(0)) / paso + 0.5).astype(np.int64)
+    q = np.minimum(q, (1 << 21) - 1)
+    clave = (q[:, 0] << 42) | (q[:, 1] << 21) | q[:, 2]
+    _, idx, inv = np.unique(clave, return_index=True, return_inverse=True)
     F = inv.reshape(-1)[F]
     F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
     return P[idx], F
@@ -128,6 +140,11 @@ def main():
         import fast_simplification
         P, F = fast_simplification.simplify(P.astype(np.float32), F.astype(np.int32), 1 - tris / len(F))
         P = P.astype(np.float64); F = F.astype(np.int64)
+        for agg in (9, 12):  # naves con muchas piezas sueltas: otra pasada mas agresiva
+            if len(F) <= tris * 1.2:
+                break
+            P, F = fast_simplification.simplify(P.astype(np.float32), F.astype(np.int32), 1 - tris / len(F), agg=agg)
+            P = P.astype(np.float64); F = F.astype(np.int64)
     N = normales(P, F)
     lo, hi = P.min(0), P.max(0)
     q = np.round((P - lo) / np.maximum(hi - lo, 1e-9) * 65535 - 32768).clip(-32768, 32767).astype('<i2')
