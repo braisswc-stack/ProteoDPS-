@@ -28,6 +28,7 @@ main{max-width:1100px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding-top:env(safe-area-inset-top);margin-bottom:14px;flex-wrap:wrap}
 header p{margin:2px 0 0;color:var(--mut);font-size:13px}
 section{display:none}section.on{display:block}
+.holoEq .hn-barras{display:none}.holoEq .hn{max-width:560px}
 .card{background:var(--pan);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
 .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:center;background:radial-gradient(120% 90% at 20% 10%,#1f3038,var(--pan) 70%)}
 
@@ -206,6 +207,12 @@ textarea{width:100%;font:13px/1.4 ui-monospace,monospace;color:var(--ink);backgr
       <div class="bar" id="mix"></div>
       <div class="leg" id="leg"></div>
     </div>
+  </div>
+
+  <div style="order:1" class="card holoEq">
+    <h2>Holograma 3D</h2>
+    <div id="holoEq"></div>
+    <p class="note" id="holoEqNota" style="margin:6px 0 0"></p>
   </div>
 
   <div style="order:6" class="card ">
@@ -588,6 +595,19 @@ function pedirFoto(id){
   if(!FPEND.has(id))FPEND.set(id,fotoDeNave(id).then(u=>{FWIKI[id]={u:u||'',t:Date.now()};try{localStorage.setItem(FKEY,JSON.stringify(FWIKI))}catch(e){}FPEND.delete(id);return u||''}));
   return FPEND.get(id)}
 const pic=id=>IMG.get(id)||fotoWiki(id);
+// Holograma 3D de la nave en Equipar (modelo sacado de los archivos del juego; sin modelo, la foto como holograma)
+let HEQ={id:null,h:null};
+function holoEq(){
+  const caja=$('#holoEq');if(!caja||!window.HoloNave||HEQ.id===S.ship)return;
+  const s=shipById(S.ship);if(!s)return;
+  if(HEQ.h&&HEQ.h.quitar)HEQ.h.quitar();
+  HEQ.id=S.ship;
+  const modelo=window.Holo3D?Holo3D.modelo(S.ship):null;
+  HEQ.h=HoloNave.crear({nombre:s.n,foto:pic(S.ship),color:'#5ff5ff',modelo});
+  caja.replaceChildren(HEQ.h.el);
+  $('#holoEqNota').textContent='Cargando el modelo 3D…';
+  Promise.resolve(modelo).then(u=>{if(HEQ.id!==s.id)return;$('#holoEqNota').textContent=u?'Modelo 3D sacado de los archivos del juego. Arrastra para girarlo. La primera vez se descarga (hace falta internet); luego queda guardado.':'Todavía no hay modelo 3D de esta nave: sale su foto en modo holograma.'});
+}
 window.ProteoFotos={fotoDeNave,pedirFoto,fotoWiki,quitar:id=>{delete FOTOS[id];delete FWIKI[id]}};
 function drawShip(o){renderPres()}
 async function renderPres(){const sh=shipById(S.ship)||{},d=sh.dim||[];
@@ -602,7 +622,7 @@ async function renderPres(){const sh=shipById(S.ship)||{},d=sh.dim||[];
 
 
 function renderBuild(){
-  reW();syncMods();renderMods();
+  reW();syncMods();renderMods();holoEq();
   const o=totals(S.hps),k=ttk(o);
   document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));
   $('#dpsLab').textContent=S.mode==='s'?'DPS sostenido (con calor y condensador)':'DPS en ráfaga (máximo)';

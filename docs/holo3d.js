@@ -9,7 +9,7 @@ varying vec3 vn;varying float vy;void main(){vec3 q=ori+(p+32768.)*esc;vn=normal
   const FS = `precision mediump float;varying vec3 vn;varying float vy;uniform vec3 col;uniform float t,flash,muerta,alto;
 void main(){vec3 nn=normalize(vn);float fr=pow(1.-abs(nn.z),2.2);float luz=.18+.55*max(nn.y,0.)+1.25*fr;
 float scan=.82+.18*sin(vy/alto*140.-t*3.);float barrido=smoothstep(.06,0.,abs(fract(vy/alto*.5-t*.12)-.5)-.44)*.6;
-vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muerta;gl_FragColor=vec4(c,1.);}`;
+vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muerta;c=min(c,vec3(1.));gl_FragColor=vec4(c,max(c.r,max(c.g,c.b)));}`;
 
   const cache = new Map();
   async function bajar(url) {
@@ -43,9 +43,9 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
   const rotY = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); };
   const rotX = (a) => { const c = Math.cos(a), s = Math.sin(a); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); };
 
-  async function crear(canvas, url, { color = '#5ff5ff' } = {}) {
-    const m = await bajar(url);
-    const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true });
+  // Prepara WebGL con el modelo y devuelve pintar(w, h, yaw, pitch, t, flash, muerta)
+  function motor(canvas, m, color, extra = {}) {
+    const gl = canvas.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, ...extra });
     if (!gl) throw new Error('sin WebGL');
     if (m.u32 && !gl.getExtension('OES_element_index_uint')) throw new Error('modelo demasiado grande para este dispositivo');
     const sh = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -67,10 +67,31 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     gl.uniform3f(U.col, ...hex(color));
     gl.uniform1f(U.alto, tam[1] / R || 1);
     gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0);
+    const tipoInd = m.u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+    function pintar(w, h, yaw, pitch, t, flash, muerta) {
+      gl.viewport(0, 0, w, h);
+      const asp = w / h, f = 1 / Math.tan(0.42), cerca = 0.1, lejos = 10, d = 2.15;
+      const P = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (lejos + cerca) / (cerca - lejos), -1, 0, 0, (2 * lejos * cerca) / (cerca - lejos), 0]);
+      const V = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -d, 1]);
+      const M = mul(rotX(pitch), rotY(yaw));
+      gl.uniformMatrix4fv(U.mvp, false, mul(P, mul(V, M)));
+      gl.uniformMatrix3fv(U.nm, false, new Float32Array([M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]]));
+      gl.uniform1f(U.t, t); gl.uniform1f(U.flash, flash); gl.uniform1f(U.muerta, muerta);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // 1) solo profundidad, 2) color sumado: se ve la piel exterior brillando, sin el lío de dentro
+      gl.disable(gl.BLEND); gl.colorMask(false, false, false, false); gl.depthFunc(gl.LESS);
+      gl.drawElements(gl.TRIANGLES, m.nt * 3, tipoInd, 0);
+      gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawElements(gl.TRIANGLES, m.nt * 3, tipoInd, 0);
+    }
+    return { gl, pintar };
+  }
 
+  async function crear(canvas, url, { color = '#5ff5ff' } = {}) {
+    const m = await bajar(url);
+    const { gl, pintar } = motor(canvas, m, color);
     let yaw = 0.7, pitch = 0.32, vivo = true, visible = true, flash = 0, muerta = 0, arrastre = null, ult = 0, quieto = 0;
     const t0 = performance.now();
-    const tipoInd = m.u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
     function dibujar(ahora) {
       if (!vivo) return;
       requestAnimationFrame(dibujar);
@@ -82,20 +103,7 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!arrastre && ahora > quieto) yaw += dt * 0.35;
       flash = Math.max(0, flash - dt * 3);
-      gl.viewport(0, 0, w, h);
-      const asp = w / h, f = 1 / Math.tan(0.42), cerca = 0.1, lejos = 10, d = 2.15;
-      const P = new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (lejos + cerca) / (cerca - lejos), -1, 0, 0, (2 * lejos * cerca) / (cerca - lejos), 0]);
-      const V = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -d, 1]);
-      const M = mul(rotX(pitch), rotY(yaw));
-      gl.uniformMatrix4fv(U.mvp, false, mul(P, mul(V, M)));
-      gl.uniformMatrix3fv(U.nm, false, new Float32Array([M[0], M[1], M[2], M[4], M[5], M[6], M[8], M[9], M[10]]));
-      gl.uniform1f(U.t, (ahora - t0) / 1000); gl.uniform1f(U.flash, flash); gl.uniform1f(U.muerta, muerta);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      // 1) solo profundidad, 2) color sumado: se ve la piel exterior brillando, sin el lío de dentro
-      gl.disable(gl.BLEND); gl.colorMask(false, false, false, false); gl.depthFunc(gl.LESS);
-      gl.drawElements(gl.TRIANGLES, m.nt * 3, tipoInd, 0);
-      gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-      gl.drawElements(gl.TRIANGLES, m.nt * 3, tipoInd, 0);
+      pintar(w, h, yaw, pitch, (ahora - t0) / 1000, flash, muerta);
     }
     requestAnimationFrame(dibujar);
 
@@ -133,5 +141,20 @@ vec3 c=col*(luz*scan+barrido);c=mix(c,vec3(1.,.35,.25)*luz,flash);c*=1.-.3*muert
     }
     return indice.then(({ base, mapa }) => (mapa[id] ? base + 'modelos/' + mapa[id] : null));
   }
-  window.Holo3D = { crear, modelo };
+  // Hoja de fotogramas de la nave girando (para el holograma del copiloto encima del juego)
+  async function fotogramas(url, { color = '#5ff5ff', n = 36, w = 300, h = 190, cols = 6 } = {}) {
+    const m = await bajar(url);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const { gl, pintar } = motor(cv, m, color, { preserveDrawingBuffer: true });
+    const filas = Math.ceil(n / cols);
+    const hoja = document.createElement('canvas'); hoja.width = w * cols; hoja.height = h * filas;
+    const cx = hoja.getContext('2d');
+    for (let i = 0; i < n; i++) {
+      pintar(w, h, 0.7 + (i / n) * Math.PI * 2, 0.32, i * 0.12, 0, 0);
+      cx.drawImage(cv, (i % cols) * w, Math.floor(i / cols) * h);
+    }
+    const e = gl.getExtension('WEBGL_lose_context'); if (e) e.loseContext();
+    return { hoja, n, w, h, cols };
+  }
+  window.Holo3D = { crear, modelo, fotogramas };
 })();

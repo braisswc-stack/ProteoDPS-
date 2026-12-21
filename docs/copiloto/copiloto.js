@@ -10,7 +10,7 @@ const KEY = 'proteo-copiloto.v1';
 const $c = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NL = () => typeof window.Neutralino !== 'undefined' && window.NL_OS;
-const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}, holo:1, holoPos:'tr', holoTam:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
+const ST = Object.assign({cmds:{}, custom:[], amPath:'', scDir:'', canal:'LIVE', conf:0.45, mic:'', filtro:1, wake:0, log:[], voz:1, motor:'vosk', saludo:1, ruta:{espera:2000}, holo:1, holoNave:1, holoPos:'tr', holoTam:1}, JSON.parse(localStorage.getItem(KEY) || '{}'));
 const save = () => localStorage.setItem(KEY, JSON.stringify(ST));
 
 let MICS = [], DBG = [], dbgLvl = 0;
@@ -297,6 +297,7 @@ function helperLine(l) {
   else if (t === 'LOGMISSING') diag('No encuentro el Game.log del juego (' + l.slice(11) + '). Si Star Citizen está en otra carpeta, pulsa «Elegir carpeta del juego» en «Tus controles»: sin él no sé cuándo subes a una nave.');
   else if (t === 'EVENT') { let txt = ''; try { txt = new TextDecoder().decode(Uint8Array.from(atob(a || ''), ch => ch.charCodeAt(0))); } catch (e) {} if (txt) gameEvent(txt); }
   else if (t === 'SHIP') { const sh = shipName(a); GS.nave = sh; logE({f: 'Subes a ' + sh, conf: 1, st: 'nave'}); if (jsSound && ST.saludo && !paused) playShip(a); }
+  else if (t === 'SHIPN') subeNave(new TextDecoder().decode(Uint8Array.from(atob(a), c => c.charCodeAt(0))));
   else if (t === 'DEVICES') {
     try { MICS = new TextDecoder().decode(Uint8Array.from(atob(a || ''), c => c.charCodeAt(0))).split('\n').filter(Boolean).map(x => { const [id, ...n] = x.split('\t'); return {id: +id, name: n.join('\t')}; }); } catch (e) { MICS = []; }
     render();
@@ -557,6 +558,52 @@ function sendShips() {
   send('SHIPS ' + btoa(String.fromCharCode(...new TextEncoder().encode(rows.join('\n')))));
 }
 function logWatch() { if (helper && GAMEDIR && NL_OS_() === 'Windows') send('LOGWATCH ' + GAMEDIR + SEP() + 'Game.log'); }
+/* 3.1: el ayudante avisa con el nombre del canal de la nave («Drake Marauder») y aquí se busca qué nave es */
+const normNave = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/\bmk\s*(i{1,3}|iv|v)\b/g, (_, r) => 'mk' + ({i: 1, ii: 2, iii: 3, iv: 4, v: 5})[r]).replace(/\bmk\s+(\d)/g, 'mk$1')
+  .replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+function naveDeCanal(nombre) {
+  const S = (typeof D !== 'undefined' && D && D.s) || [], q = normNave(nombre);
+  let mejor = null, pm = 0;
+  for (const s of S) {
+    const t = normNave(s.n), comun = q.filter(x => t.includes(x)).length;
+    const p = comun / (new Set([...q, ...t]).size) + (comun === q.length ? 0.25 : 0);
+    if (p > pm) { pm = p; mejor = s; }
+  }
+  return pm >= 0.55 ? mejor : null;
+}
+function subeNave(nombre) {
+  const s = naveDeCanal(nombre);
+  if (!s) { dbg('Canal «' + nombre + '»: no es una nave que conozca, no saludo'); return; }
+  GS.nave = s.n; logE({f: 'Subes a ' + s.n, conf: 1, st: 'nave'});
+  if (ST.saludo && !paused) {
+    if (jsSound) playShip(s.id);
+    else {
+      const c = s.id.toLowerCase(), id = Object.keys(NAVES).filter(k => c === k.toLowerCase() || c.startsWith(k.toLowerCase() + '_')).sort((a, b) => b.length - a.length)[0];
+      const f = id && VOZDIR ? VOZDIR + SEP() + 'naves' + SEP() + NAVES[id] : sndPath(CAT.respuestas.bordo);
+      if (f) send('PLAY ' + f);
+    }
+  }
+  holoNave(s);
+}
+// Holograma 3D de la nave abajo a la izquierda, encima del juego: aquí se pintan los fotogramas y el ayudante los enseña
+const HN = {};
+async function holoNave(s, secs = 12) {
+  if (!ST.holo || !ST.holoNave || !helper || NL_OS_() !== 'Windows' || !window.Holo3D) return;
+  try {
+    if (!HN[s.id]) {
+      const url = await Holo3D.modelo(s.id);
+      if (!url) { dbg('Aún no hay modelo 3D de ' + s.n); return; }
+      const k = Math.max(0.6, Math.min(2, +ST.holoTam || 1));
+      const f = await Holo3D.fotogramas(url, {color: '#00e1ff', n: 36, w: Math.round(260 * k), h: Math.round(165 * k), cols: 6});
+      const png = await new Promise(r => f.hoja.toBlob(r, 'image/png'));
+      const tmp = (await Neutralino.os.getPath('temp')).replace(/[\\/]+$/, ''), path = tmp + SEP() + 'proteodps-nave-' + s.id + '.png';
+      await Neutralino.filesystem.writeBinaryFile(path, await png.arrayBuffer());
+      HN[s.id] = [path, f.n, f.w, f.h, f.cols].join('\n');
+    }
+    send('HOLONAVE ' + secs + ' ' + b64u(HN[s.id] + '\n' + s.n + '\n1'));
+  } catch (e) { dbg('Holograma 3D de la nave: ' + (e.message || e)); }
+}
 async function playShip(cls) {
   const c = String(cls).replace(/_\d+$/, ''), id = Object.keys(NAVES).filter(k => c.toLowerCase() === k.toLowerCase() || c.toLowerCase().startsWith(k.toLowerCase() + '_')).sort((a, b) => b.length - a.length)[0];
   if (!id) { play(CAT.respuestas.bordo); return; }
@@ -729,7 +776,8 @@ function render() {
     ${app ? `<label class="ck"><input type="checkbox" id="copHolo" ${ST.holo ? 'checked' : ''}> Holograma encima del juego (pon el juego en «ventana sin bordes»)</label>
     <div class="row" style="gap:8px;flex-wrap:wrap"><label>Dónde <select id="copHoloPos">${[['tr', 'Arriba a la derecha'], ['tl', 'Arriba a la izquierda'], ['tc', 'Arriba en el centro'], ['br', 'Abajo a la derecha'], ['bl', 'Abajo a la izquierda']].map(([v, l]) => `<option value="${v}" ${ST.holoPos === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label>Tamaño <select id="copHoloTam">${[[0.8, 'Pequeño'], [1, 'Normal'], [1.3, 'Grande'], [1.6, 'Muy grande']].map(([v, l]) => `<option value="${v}" ${+ST.holoTam === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button class="btn" id="copHoloT">Probar holograma</button></div>` : ''}
+    <button class="btn" id="copHoloT">Probar holograma</button></div>
+    <label class="ck"><input type="checkbox" id="copHoloNave" ${ST.holoNave ? 'checked' : ''}> Al subir a una nave, enseñar su holograma 3D abajo a la izquierda</label>` : ''}
     <label class="ck"><input type="checkbox" id="copFiltro" ${ST.filtro ? 'checked' : ''}> Filtro de charla: ignora lo que no suene a orden</label>
     <label class="ck"><input type="checkbox" id="copWake" ${ST.wake ? 'checked' : ''}> Solo obedecer si empiezo por «copiloto» («copiloto, tren de aterrizaje»)</label>
     <p class="note">Más alto: se equivoca menos pero a veces no te hace caso. Di «eso no» para deshacer la última orden y «deja de escuchar» o «copiloto escucha» para pausar.</p>
@@ -908,7 +956,7 @@ function bindUI() {
     else if (t.dataset.app) ensenarClic(t.dataset.app);
     else if (t.id === 'copSigT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoMCfg(); holoM([...sigLines(3200), ...sigLines(6370).slice(0, 1)], 8); } }
     else if (t.id === 'copAsig') { t.disabled = true; await asignarTeclas(); t.disabled = false; }
-    else if (t.id === 'copHoloT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoCfg(); holo(['Copiloto en línea', 'Así verás las órdenes encima del juego', 'Juego en «ventana sin bordes»'], 6); } }
+    else if (t.id === 'copHoloT') { if (!helper) setStatus('Activa el copiloto primero.', 'warn'); else { holoCfg(); holo(['Copiloto en línea', 'Así verás las órdenes encima del juego', 'Juego en «ventana sin bordes»'], 6); const L = (typeof D !== 'undefined' && D && D.s) || [], s = L.find(x => x.n === GS.nave) || L.find(x => x.id === 'AEGS_Gladius'); if (s) holoNave(s, 8); } }
     else if (t.id === 'copVoz') { ST.voz = ST.voz ? 0 : 1; save(); render(); }
     else if (t.id === 'copAll') { verTodo = !verTodo; render(); }
     else if (t.id === 'copRe') { amMtime = 0; await readGame(false); render(); }
@@ -942,6 +990,7 @@ function bindUI() {
     if (e.target.id === 'copMinPos') { ST.minPos = e.target.value; save(); holoMCfg(); holoM(['3200 · Savrilium', 'Aquí saldrán las firmas'], 5); return; }
     if (e.target.dataset && e.target.dataset.zona) { ST.ocrZona = Object.assign({x: 20, y: 12, w: 60, h: 70}, ST.ocrZona, {[e.target.dataset.zona]: Math.max(0, Math.min(100, +e.target.value || 0))}); save(); if (ocr) { stopOcr(); await startOcr(); } return; }
     if (e.target.id === 'copAvisos') { ST.avisos = e.target.checked ? 1 : 0; save(); return; }
+    if (e.target.id === 'copHoloNave') { ST.holoNave = e.target.checked ? 1 : 0; save(); return; }
     if (e.target.id === 'copHolo') { ST.holo = e.target.checked ? 1 : 0; save(); if (!ST.holo) send('HOLOOFF'); return; }
     if (e.target.id === 'copHoloPos' || e.target.id === 'copHoloTam') { ST[e.target.id === 'copHoloPos' ? 'holoPos' : 'holoTam'] = e.target.id === 'copHoloPos' ? e.target.value : +e.target.value; save(); holoCfg(); holo(['Holograma aquí', 'Así lo verás encima del juego'], 4); return; }
     if (e.target.id === 'copSaludo') { ST.saludo = e.target.checked ? 1 : 0; save(); sendShips(); render(); return; }

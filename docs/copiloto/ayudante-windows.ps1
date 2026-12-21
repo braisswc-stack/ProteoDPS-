@@ -729,33 +729,20 @@ public static class ProteoCopiloto {
             if (c.StartsWith(kv.Key + "_", StringComparison.OrdinalIgnoreCase) && kv.Key.Length > bl) { best = kv.Value; bl = kv.Key.Length; }
         return best ?? shipDefault;
     }
-    static readonly string[] shipKeys = { "control token", "setdriver", "enterseat", "enter seat", "seatentered", "onseatenter", "local client", "pilot", "driver", "entered vehicle", "vehicle control flow" };
-    static readonly string[] shipNo = { "releas", "exitseat", "exit seat", "leav", "destr", "cleardriver", "clear driver", "despawn", "remov", "impound" };
-    static int shipDbg = 0;
-    static bool KnownShip(string cls) {
-        string c = Regex.Replace(cls, "_\\d+$", "");
-        if (ships.ContainsKey(c)) return true;
-        foreach (string k in ships.Keys) if (c.StartsWith(k + "_", StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
-    }
+    // 5.0: el juego no escribe una linea clara de "subes a la nave". La senal fiable es el aviso del HUD
+    // "Te has unido al canal 'Drake Marauder : Piloto'" (en ingles "You have joined channel ..."): sale al
+    // subir a TU nave (o a la de un amigo) y nunca al explotar, estrellarte o morir. Antes se buscaban palabras
+    // sueltas ("pilot", "driver"...) que tambien salen en errores de naves de otros jugadores: de ahi los fallos.
+    static readonly Regex shipChan = new Regex("(?:unido al canal|joined (?:the )?channel|dem Kanal|rejoint le canal|entrato nel canale|entrou no canal)[^']*'([^':]{3,60}?) : [^']*'", RegexOptions.IgnoreCase);
+    static string lastChan = ""; static DateTime lastChanT = DateTime.MinValue;
     public static void ShipLine(string line) {
-        if (line.Length < 12) return;
-        string low = line.ToLowerInvariant(), cls = null;
-        Match m = Regex.Match(line, "control token for '([A-Za-z0-9_\\-]+)'");
-        if (m.Success) cls = m.Groups[1].Value;
-        else {
-            foreach (Match t in Regex.Matches(line, "\\b([A-Z]{3,4}_[A-Za-z0-9_]+?)(?:_\\d{4,})?\\b")) if (KnownShip(t.Groups[1].Value)) { cls = t.Groups[1].Value; break; }
-            if (cls == null) return;
-            bool key = false; foreach (string k in shipKeys) if (low.Contains(k)) { key = true; break; }
-            if (!key) { if (shipDbg < 25) { shipDbg++; Out("SHIPDBG " + line.Trim().Substring(0, Math.Min(220, line.Trim().Length))); } return; }
-        }
-        foreach (string k in shipNo) if (low.Contains(k)) return;
-        cls = Regex.Replace(cls, "_\\d+$", "");
-        if (cls == lastShip && (DateTime.Now - lastShipT).TotalMinutes < 15) return;
-        lastShip = cls; lastShipT = DateTime.Now;
-        string clip = ShipClip(cls);
-        Out("SHIP " + cls);
-        if (!paused && clip.Length > 0) Snd(clip);
+        if (line.IndexOf("Added notification", StringComparison.OrdinalIgnoreCase) < 0) return;
+        Match m = shipChan.Match(line);
+        if (!m.Success) return;
+        string name = m.Groups[1].Value.Trim();
+        if (name == lastChan && (DateTime.Now - lastChanT).TotalSeconds < 90) return;
+        lastChan = name; lastChanT = DateTime.Now;
+        Out("SHIPN " + Convert.ToBase64String(Encoding.UTF8.GetBytes(name)));
     }
     // Avisos que el juego pone en el HUD (contrato aceptado, zona de armisticio...): salen en Game.log
     static string lastEvt = ""; static DateTime lastEvtT = DateTime.MinValue;
@@ -1001,6 +988,100 @@ public class HoloWin {
     }
 }
 
+// Holograma 3D de la nave a la que subes: abajo a la izquierda, la nave girando (la ventana de ProteoDPS
+// pinta los fotogramas con el modelo 3D y los deja en un PNG temporal). Igual que el otro: no recibe clics ni foco.
+public static class ShipHolo {
+    [StructLayout(LayoutKind.Sequential)] struct PT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct SZ { public int cx, cy; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct BLEND { public byte op, flags, alpha, fmt; }
+    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr dst, ref PT pos, ref SZ size, IntPtr src, ref PT srcPos, int key, ref BLEND b, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    static HoloForm form; static Thread th; static readonly object lk = new object();
+    static System.Drawing.Bitmap hoja; static int n = 1, fw = 1, fh = 1, cols = 1; static string nombre = "";
+    static DateTime until = DateTime.MinValue, shown = DateTime.MinValue; static bool visible = false; static float scale = 1f;
+    static void Start() {
+        if (th != null) return;
+        th = new Thread(delegate () {
+            try {
+                try { SetProcessDPIAware(); } catch { }
+                form = new HoloForm();
+                form.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None; form.ShowInTaskbar = false;
+                form.StartPosition = System.Windows.Forms.FormStartPosition.Manual; form.TopMost = true;
+                form.Location = new System.Drawing.Point(-2000, -2000); form.Size = new System.Drawing.Size(1, 1);
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 60; t.Tick += delegate { Tick(); }; t.Start();
+                System.Windows.Forms.Application.Run(form);
+            } catch (Exception e) { ProteoCopiloto.Say("ERR holonave " + e.Message); }
+        });
+        th.SetApartmentState(ApartmentState.STA); th.IsBackground = true; th.Start();
+    }
+    // b64: ruta del PNG \n fotogramas \n ancho \n alto \n columnas \n nombre \n escala
+    public static void Show(int secs, string b64) {
+        string[] p = Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Split('\n');
+        System.Drawing.Bitmap b;
+        using (FileStream fs = new FileStream(p[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        using (System.Drawing.Image im = System.Drawing.Image.FromStream(fs)) b = new System.Drawing.Bitmap(im);
+        float k = 1f; if (p.Length > 6) float.TryParse(p[6], NumberStyles.Float, CultureInfo.InvariantCulture, out k);
+        lock (lk) {
+            if (hoja != null) hoja.Dispose();
+            hoja = b; n = Math.Max(1, int.Parse(p[1])); fw = int.Parse(p[2]); fh = int.Parse(p[3]); cols = Math.Max(1, int.Parse(p[4]));
+            nombre = p.Length > 5 ? p[5] : ""; scale = Math.Max(0.6f, Math.Min(2f, k));
+            until = DateTime.Now.AddSeconds(Math.Max(2, secs)); shown = DateTime.Now;
+        }
+        Start();
+    }
+    public static void Hide() { lock (lk) { until = DateTime.MinValue; } }
+    static void Tick() {
+        lock (lk) {
+            double left = (until - DateTime.Now).TotalMilliseconds;
+            if (hoja == null || left <= -700) { if (visible) { using (System.Drawing.Bitmap e = new System.Drawing.Bitmap(1, 1, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) Push(e, 0f); visible = false; } return; }
+            double inMs = (DateTime.Now - shown).TotalMilliseconds;
+            float a = (float)Math.Min(1.0, Math.Min(inMs / 250.0, left >= 0 ? 1.0 : 1.0 + left / 700.0));
+            int i = (int)(inMs / 90.0) % n;
+            int W = (int)(fw * scale), H = (int)(fh * scale), top = (int)(26 * scale);
+            using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(W, H + top, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)) {
+                using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp)) {
+                    g.Clear(System.Drawing.Color.Transparent);
+                    g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    g.DrawImage(hoja, new System.Drawing.Rectangle(0, top, W, H), new System.Drawing.Rectangle((i % cols) * fw, (i / cols) * fh, fw, fh), System.Drawing.GraphicsUnit.Pixel);
+                    System.Drawing.Color cy = System.Drawing.Color.FromArgb(0, 225, 255);
+                    using (System.Drawing.Font f = new System.Drawing.Font("Segoe UI Semibold", 15f * scale, System.Drawing.FontStyle.Bold, System.Drawing.GraphicsUnit.Pixel)) {
+                        using (System.Drawing.SolidBrush gl = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(50, cy)))
+                            for (int dx = -2; dx <= 2; dx += 2) for (int dy = -2; dy <= 2; dy += 2) if (dx != 0 || dy != 0) g.DrawString(nombre, f, gl, 8 * scale + dx, 2 + dy);
+                        using (System.Drawing.SolidBrush br = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(240, 190, 250, 255))) g.DrawString(nombre, f, br, 8 * scale, 2);
+                    }
+                    using (System.Drawing.Pen ln = new System.Drawing.Pen(System.Drawing.Color.FromArgb(150, cy), 1.5f * scale)) {
+                        int y = top - 2; g.DrawLine(ln, 6, y, W * 2 / 3, y);
+                    }
+                }
+                Push(bmp, a);
+            }
+            visible = true;
+        }
+    }
+    static void Push(System.Drawing.Bitmap bmp, float alpha) {
+        System.Drawing.Rectangle sc = System.Windows.Forms.Screen.PrimaryScreen.Bounds;
+        int x = sc.Left + (int)(24 * scale), y = sc.Bottom - bmp.Height - (int)(sc.Height * 0.05);
+        IntPtr scr = GetDC(IntPtr.Zero), mem = CreateCompatibleDC(scr), hb = IntPtr.Zero, old = IntPtr.Zero;
+        try {
+            hb = bmp.GetHbitmap(System.Drawing.Color.FromArgb(0)); old = SelectObject(mem, hb);
+            PT pos = new PT(); pos.x = x; pos.y = y; SZ size = new SZ(); size.cx = bmp.Width; size.cy = bmp.Height; PT src = new PT();
+            BLEND b = new BLEND(); b.op = 0; b.flags = 0; b.alpha = (byte)Math.Max(0, Math.Min(255, (int)(alpha * 255))); b.fmt = 1;
+            UpdateLayeredWindow(form.Handle, scr, ref pos, ref size, mem, ref src, 0, ref b, 2);
+            SetWindowPos(form.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        } finally {
+            ReleaseDC(IntPtr.Zero, scr); if (hb != IntPtr.Zero) { SelectObject(mem, old); DeleteObject(hb); } DeleteDC(mem);
+        }
+    }
+}
+
 // Dos hologramas: 0 = ordenes y avisos, 1 = senales de mineria (cada uno en su esquina)
 public static class Holo {
     static readonly HoloWin[] w = { new HoloWin("tr"), new HoloWin("bl") };
@@ -1044,7 +1125,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             'HOLOM' { [Holo]::Show(1, [int]$p[1], $p[2]) }
             'HOLOCFG' { [Holo]::Config(0, $p[1], $p[2]) }
             'HOLOMCFG' { [Holo]::Config(1, $p[1], $p[2]) }
-            'HOLOOFF' { [Holo]::Hide(0); [Holo]::Hide(1) }
+            'HOLOOFF' { [Holo]::Hide(0); [Holo]::Hide(1); [ShipHolo]::Hide() }
+            'HOLONAVE' { [ShipHolo]::Show([int]$p[1], $p[2]) }
             'PLAY' { [ProteoCopiloto]::PlayFile((($p[1..($p.Length - 1)]) -join ' ')) }
             'SHIPS' { [Console]::Out.WriteLine([ProteoCopiloto]::SetShips($p[1])) }
             'LOGWATCH' { [Console]::Out.WriteLine([ProteoCopiloto]::WatchLog(($p[1..($p.Length - 1)]) -join ' ')) }
