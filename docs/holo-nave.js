@@ -127,27 +127,40 @@
     Promise.resolve(foto).then((f) => { lista = [f, ...fotos].filter(Boolean); probar(0); }, () => { lista = fotos.filter(Boolean); probar(0); });
 
     // Modelo 3D de la nave (sacado de los archivos del juego): si carga, sustituye a la foto en modo holograma
-    let v3d = null, quitado = false;
-    if (modelo && window.Holo3D) {
-      Promise.resolve(modelo).then((url) => {
-        if (!url || quitado) return;
-        const cv = document.createElement('canvas');
-        cv.className = 'hn-3d';
-        cv.setAttribute('aria-label', `Modelo 3D de ${nombre}`);
-        return Holo3D.crear(cv, url, { color }).then((v) => {
-          if (quitado) { v.parar(); return; }
-          v3d = v;
-          nave.querySelector('svg.hn-silueta')?.remove();
-          nave.append(cv);
-          el.classList.add('con3d');
-          const nota = document.createElement('div');
-          nota.className = 'hn-3dnota';
-          nota.textContent = 'Modelo 3D · arrastra para girar';
-          el.querySelector('.hn-escena').append(nota);
-          v3d.destruida(el.classList.contains('muerta'));
+    let v3d = null, quitado = false, intentos = 0;
+    const escena = el.querySelector('.hn-escena');
+    const nota = document.createElement('div');
+    nota.className = 'hn-3dnota';
+    const cargar3d = (url) => {
+      if (!url || quitado) return;
+      intentos++;
+      nota.textContent = 'Cargando modelo 3D…'; nota.onclick = null; nota.style.pointerEvents = ''; escena.append(nota);
+      const cv = document.createElement('canvas');
+      cv.className = 'hn-3d';
+      cv.setAttribute('aria-label', `Modelo 3D de ${nombre}`);
+      Holo3D.crear(cv, url, { color }).then((v) => {
+        if (quitado) { v.parar(); return; }
+        v3d = v;
+        nave.querySelector('svg.hn-silueta')?.remove();
+        nave.append(cv);
+        el.classList.add('con3d');
+        nota.textContent = 'Modelo 3D · arrastra para girar'; nota.style.opacity = '';
+        v3d.destruida(el.classList.contains('muerta'));
+        // si el navegador le quita el WebGL (pasa en móviles con muchos 3D abiertos), vuelve a la foto y reintenta
+        v.perdido(() => {
+          if (v3d === v) v3d = null;
+          cv.remove(); el.classList.remove('con3d');
+          if (!quitado && intentos < 3) setTimeout(() => cargar3d(url), 800); else fallo('el móvil se quedó sin memoria gráfica');
         });
-      }).catch(() => { /* sin modelo: se queda la foto */ });
-    }
+      }).catch((e) => fallo(e && e.message));
+      const fallo = (porque) => {
+        if (quitado) return;
+        nota.textContent = `No se pudo cargar el 3D${porque ? ` (${porque})` : ''} · toca aquí para reintentar`;
+        nota.style.pointerEvents = 'auto'; nota.style.opacity = '1'; nota.style.cursor = 'pointer';
+        nota.onclick = () => cargar3d(url);
+      };
+    };
+    if (modelo && window.Holo3D) Promise.resolve(modelo).then(cargar3d, () => { /* sin modelo: se queda la foto */ });
 
     // Botón para cambiar entre holograma y foto normal (se recuerda en este dispositivo)
     const boton = el.querySelector('.hn-cambiar');
