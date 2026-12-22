@@ -109,6 +109,8 @@ AGN = {'thecollector': 'The Collector', 'bountyhunterguild': 'Bounty Hunters Gui
        'bitzeros': 'BitZeros', 'deadsaints': 'Dead Saints', 'ftl': 'FTL Courier', 'battaglia': 'Battaglia', 'vaughn': 'Vaughn',
        'headhunters': 'Headhunters'}
 def mision(t, gen, dbg):
+    if 'contractscenarios' in gen:
+        return [t, 'Evento XenoThreat']
     parts = gen.split('/')
     if 'contractgenerator' in parts:
         parts = parts[parts.index('contractgenerator') + 1:]
@@ -175,6 +177,10 @@ def sistemas(locs):
 def mision_rep(m):
     tit, gen, dbg, fac, sc, mn, mx, locs, reqs, ava = m
     t, ag = mision(tit, gen, dbg)
+    if 'contractscenarios' in gen:
+        return [t, (fac or 'Evento XenoThreat') + ' · evento global, sin reputación',
+                'Evento dinámico XenoThreat: participa (misiones del evento en el mobiGlas mientras está activo) '
+                'y el plano se desbloquea al llegar al nivel de puntos indicado']
     # requisitos de reputacion: el rango mas bajo que vale de cada faccion
     req = {}
     for f, s2, a, _ in reqs:
@@ -240,6 +246,13 @@ for b in d['bp']:
         k = remap[mi]
         best[k] = max(best.get(k, 0), p)
     b[5] = [[k, round(p, 4)] for k, p in best.items()]
+# por qué un plano no tiene misión (planos2.py en el datamine): def = viene de serie,
+# wikelo/ors/redwind/battaglia/nyx/pool = su recompensa existe pero ninguna misión de esta versión la da,
+# nada = no está en ninguna recompensa del juego
+NB = d.get('nota_bp', {})
+for b in d['bp']:
+    if not b[5]:
+        b.append(NB.get(b[0]) or 'nada')
 
 out = {
     'ver': d['ver'], 'res': res, 'rb': [base(n) for n in res], 'cat': d['cat'], 'rec': d['rec'],
