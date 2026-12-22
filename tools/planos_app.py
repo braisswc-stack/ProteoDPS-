@@ -250,6 +250,12 @@ for b in d['bp']:
 # wikelo/ors/redwind/battaglia/nyx/pool = su recompensa existe pero ninguna misión de esta versión la da,
 # nada = no está en ninguna recompensa del juego
 NB = d.get('nota_bp', {})
+# los planos de las carpetas $templates del juego van en su categoría normal
+_nc = [c.replace('/$templates', '') for c in d['cat']]
+_u = sorted(set(_nc))
+for b in d['bp']:
+    b[1] = _u.index(_nc[b[1]])
+d['cat'] = _u
 for b in d['bp']:
     if not b[5]:
         b.append(NB.get(b[0]) or 'nada')
