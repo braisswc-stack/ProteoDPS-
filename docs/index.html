@@ -368,6 +368,7 @@ details.pl summary{display:flex;align-items:flex-start;gap:8px}details.pl summar
     <div id="plList"></div>
   </div>
 </section>
+<section id="v-misiones"><div id="misRoot"></div></section>
 <section id="v-comparar">
   <div class="card">
     <h2>Comparar equipamientos</h2>
@@ -396,6 +397,7 @@ details.pl summary{display:flex;align-items:flex-start;gap:8px}details.pl summar
   <a href="#armas" data-v="armas"><svg viewBox="0 0 24 24"><path d="M3 12h13M16 8v8M19 10v4M3 9v6"/></svg>Armas</a>
   <a href="#comparar" data-v="comparar"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Comparar</a>
   <a href="#planos" data-v="planos"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M9 9v11M12 13h5M12 16h5"/></svg>Planos</a>
+  <a href="#misiones" data-v="misiones"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM9 3v3h6V3M9 11l2 2 4-4M9 17h6"/></svg>Misiones</a>
   <a href="#mineria" data-v="mineria"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-3 1-4-4zM13 7L4 16l4 4 9-9M8 20l-4-4"/></svg>Minería</a>
   <a href="#ranking" data-v="ranking"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16v-4M10 16V8M14 16v-6M18 16V5"/></svg>Ranking</a>
   <a href="#vs" data-v="vs"><svg viewBox="0 0 24 24"><path d="M4 4l7 7M20 4l-7 7M4 20l6-6M20 20l-6-6M9 15l6-6"/></svg>VS</a>
@@ -403,7 +405,7 @@ details.pl summary{display:flex;align-items:flex-start;gap:8px}details.pl summar
 </nav>
 
 <script src="holo3d.js"></script>
-<script src="extra.js" defer></script><script src="holo-nave.js"></script><script src="ignis-vs.js"></script>
+<script src="extra.js" defer></script><script src="misiones.js"></script><script src="holo-nave.js"></script><script src="ignis-vs.js"></script>
 <script src="vs.js"></script>
 <script>
 {
@@ -811,12 +813,12 @@ function plDetail(b){let h='';
   b[4].forEach((t,k)=>{const r=PL.rec[t];
     h+=`<h4>${b[4].length>1?'Nivel '+(k+1)+' · ':''}Materiales · ${plTime(r.t)} de fabricación</h4><table>${r.c.map(c=>plCost(c,0)).join('')}</table>`;
     if(r.op.length)h+=`<h4>Opcionales</h4><table>${r.op.map(c=>plCost(c,0)).join('')}</table>`});
-  h+='<h4>Cómo conseguir el plano</h4>';
+  h+='<h4>Cómo conseguir el plano</h4>';if(b[5].length&&window.ProteoMisiones)h+=`<p style="margin:4px 0"><button type="button" class="btn" data-vermis="${esc(b[0])}">Ver las misiones con detalle</button></p>`;
   if(b[5].length){const s=[...b[5]].sort((x,y)=>y[1]-x[1]);
     h+=`<table>${s.map(([m,p])=>`<tr><td>${esc(PL.mis[m][0])}<div class="alt">${PL.mis[m][2]?'<b>Reputación:</b> ':''}${esc(PL.mis[m][1])}</div>${PL.mis[m][2]?`<div class="alt"><b>Dónde:</b> ${esc(PL.mis[m][2])}</div>`:''}</td><td class="n">${p>=0.995?'seguro':(p*100).toFixed(p<0.1?1:0)+' %'}</td></tr>`).join('')}</table><p class="note">El porcentaje es la probabilidad de que la misión te dé este plano al completarla. «(2/7)» es el rango que necesitas dentro de la escala de esa facción; «o más» quiere decir que sigue saliendo con rangos superiores.</p>`}
   else h+='<p class="note">'+({def:'✅ Viene de serie: todos los jugadores lo tienen desbloqueado desde el principio.',
-    wikelo:'Es una recompensa de Wikelo (el coleccionista de Pyro), pero en esta versión ninguna misión suya la da todavía.',
-    ors:'Es una recompensa preparada para el evento ORS, pero en esta versión ninguna misión la da todavía.',
+    wikelo:'Es una recompensa de Wikelo (el coleccionista banu), pero en esta versión ninguna misión suya la da todavía.',
+    ors:'Es una recompensa preparada para «ORS», pero en esta versión ninguna misión la da todavía.',
     redwind:'Es una recompensa preparada para Red Wind, pero en esta versión ninguna misión la da todavía.',
     battaglia:'Es una recompensa preparada para Recco Battaglia, pero en esta versión ninguna misión la da todavía.',
     nyx:'Es una recompensa preparada para el tablón de misiones de Nyx, pero en esta versión ninguna misión la da todavía.',
@@ -838,21 +840,22 @@ function renderPlanos(){
   $('#plList').innerHTML=L.length?L.slice(0,MAX).map(b=>{const k=PL.bp.indexOf(b),r=PL.rec[b[4][0]];
     return `<details class="pl" data-pl="${k}"${PLopen.has(k)?' open':''}><summary><button type="button" class="star" data-q="${k}" aria-pressed="${QUIERO.has(b[0])}" title="Marcar como plano que busco">${QUIERO.has(b[0])?'⭐':'☆'}</button><span><b>${esc(b[0])}</b><small>${esc(plCat(PL.cat[b[1]]))}${b[2]!=null&&PL.cat[b[1]].startsWith('vehiclegear')?' · S'+b[2]:''} · ${r?plTime(r.t):''}${b[5].length?' · '+b[5].length+(b[5].length>1?' misiones':' misión'):''}</small></span></summary><div class="in">${PLopen.has(k)?plDetail(b):''}</div></details>`}).join(''):'<p class="empty">Ningún plano coincide.</p>'}
 $('#plQ').addEventListener('input',()=>{if(PL)renderPlanos()});
-$('#plList').addEventListener('click',e=>{const b=e.target.closest('.star');if(!b)return;e.preventDefault();const n=PL.bp[+b.dataset.q][0];
+$('#plList').addEventListener('click',e=>{const vm=e.target.closest('[data-vermis]');if(vm){ProteoMisiones.buscar(vm.dataset.vermis);return}const b=e.target.closest('.star');if(!b)return;e.preventDefault();const n=PL.bp[+b.dataset.q][0];
   if(QUIERO.has(n))QUIERO.delete(n);else QUIERO.add(n);qGuardar();b.textContent=QUIERO.has(n)?'⭐':'☆';b.setAttribute('aria-pressed',QUIERO.has(n));if(PLf==='quiero')renderPlanos()});
 $('#plF').addEventListener('click',e=>{const b=e.target.closest('[data-plf]');if(!b)return;PLf=b.dataset.plf;PLs='';renderPlanos()});
 $('#plS').addEventListener('click',e=>{const b=e.target.closest('[data-pls]');if(!b)return;PLs=b.dataset.pls;renderPlanos()});
 $('#plList').addEventListener('toggle',e=>{const d=e.target;if(!d.matches||!d.matches('details.pl'))return;const k=+d.dataset.pl;
   if(d.open){PLopen.add(k);const i=d.querySelector('.in');if(!i.innerHTML)i.innerHTML=plDetail(PL.bp[k])}else PLopen.delete(k)},true);
-window.ProteoPlanos={load:loadPlanos,get data(){return PL},quiero:()=>new Set((()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}})())};
+window.ProteoPlanos={buscar(n){PLf='';PLs='';$('#plQ').value=n;if(location.hash==='#planos')renderPlanos();else location.hash='planos';scrollTo(0,0)},load:loadPlanos,get data(){return PL},quiero:()=>new Set((()=>{try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}})())};
 
 function route(){
-  const V=['equipar','hangar','armas','comparar','planos','vs','mineria','ranking'];if(COP)V.push('copiloto');
+  const V=['equipar','hangar','armas','comparar','planos','misiones','vs','mineria','ranking'];if(COP)V.push('copiloto');
   const v=V.includes(location.hash.slice(1))?location.hash.slice(1):'equipar';
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
   if(v==='copiloto'){loadCop().then(()=>window.Copiloto&&window.Copiloto.render()).catch(()=>{});return}
   if(v==='planos'){renderPlanos();return}
+  if(v==='misiones'){if(window.ProteoMisiones)ProteoMisiones.mostrar();return}
   if(v==='vs'){if(!window.ProteoVS){$('#v-vs').textContent='No se pudo cargar el modo VS.';return}
     if(!window.__vs){window.__vs=1;ProteoVS.montar($('#v-vs'),{datos:D,fotos:FOTOS,foto:pic,a:S.ship,b:S.tgt,precision:S.acc}).catch(e=>{window.__vs=0;$('#v-vs').textContent='Error en el modo VS: '+e.message})}else ProteoVS.mostrar();return}
   if(v==='armas')renderList();else if(v==='comparar')renderCmp();else if(v==='hangar')renderHangar();else renderBuild();
