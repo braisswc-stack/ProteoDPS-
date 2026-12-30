@@ -27,7 +27,7 @@
     if (!w) return false;
     const mn = h.mn ?? h.s, rq = h.rq || [];
     if (w.s < mn || w.s > h.s) return false;
-    return rq.length ? !!w.lk && rq.includes(w.lk) : !w.lk;
+    return rq.length ? (!!w.lk && rq.includes(w.lk)) || !!(w.xl && w.xl.some((t) => rq.includes(t))) : !w.lk;
   };
   const dps = (w, modo) => (!w ? 0 : modo === 's' ? (w.sus ?? w.dps) : w.dps);
   // Reparte el DPS de un arma en energía, balístico y distorsión, como totals()
@@ -148,7 +148,8 @@
 @media (prefers-reduced-motion:reduce){.vs-rayo{animation:none}}`;
 
   function plantilla() {
-    const opts = NAVES.map((s) => `<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');
+    const op = (l) => l.map((s) => `<option value="${esc(s.id)}">${esc(s.n)}</option>`).join('');
+    const opts = op(NAVES.filter((s) => s.wk == null)) + `<optgroup label="Wikelo">${op(NAVES.filter((s) => s.wk != null))}</optgroup>`;
     const ladoHtml = (k) => `<div class="vs-lado" data-lado="${k}">
       <select class="vs-nave" aria-label="Nave ${k.toUpperCase()}">${opts}</select>
       <div class="vs-holo"></div>

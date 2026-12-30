@@ -26,6 +26,7 @@
   const F0 = { q: '', chips: {}, sis: {}, ty: '', c: '', f: '', pmin: '', pmax: '', rmin: '', dmax: '', scu: '', caja: '', mios: false, hechas: false, ord: 'pay', vista: 'fichas' };
   let D = null, carga = null, root = null, tope = 60, L = [], abierta = -1;
   let F = { ...F0, ...leer('proteo-misiones', {}), q: '' };
+  const TENGO = new Set(leer('proteo-mis-tengo', []));
   const HECHAS = new Set(leer('proteo-mis-hechas', []));
   let RANGO = leer('proteo-mis-rangos', {});
 
@@ -43,6 +44,8 @@
 .ms-c{display:flex;flex-direction:column;gap:8px;text-align:left;background:var(--pan2);border:1px solid var(--line);border-radius:14px;padding:12px;color:var(--ink);font:inherit;cursor:pointer}
 .ms-c:hover,.ms-c:focus-visible{border-color:var(--acc)}.ms-c.ya{opacity:.55}
 .ms-c b{font:600 16px/1.25 Oxanium,sans-serif;overflow-wrap:anywhere}.ms-c small{color:var(--mut);font-size:13px}
+.ms-ll{font-size:13px;line-height:1.45;color:#c6d3d9}.ms-ll b{font:600 13px Oxanium,sans-serif;color:var(--acc)}
+.ms-en label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.ms-en input{width:20px;height:20px;flex:none;margin:1px 0 0;accent-color:var(--acc)}.ms-en tr.ok label{opacity:.5;text-decoration:line-through}.ms-en label span{color:var(--ink);font-weight:600;font-size:15px}.ms-d .ms-en .alt{padding-left:30px;color:var(--mut);font-size:13px}.ms-en td:last-child{font-weight:600;color:#ffc36b}
 .ms-t{display:flex;flex-wrap:wrap;gap:4px}.ms-t span{font-size:12px;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:#c6d3d9}
 .ms-t .il{color:#ff9b8d;border-color:#7a3a33}.ms-t .bp{color:#8fd8ff;border-color:#2f5d75}.ms-t .ev{color:#ffd75f;border-color:#6d5a21}
 .ms-n{margin-top:auto;display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:8px;font-variant-numeric:tabular-nums}
@@ -63,6 +66,9 @@
   const escala = (r) => { const e = D.rg[r[0]], b = e[0] === 'Not Eligible' ? 1 : 0; return `${r[1] + 1 - b}/${e.length - b}`; };
   const media = (m) => (m.df ? (m.df[1] + m.df[2] + m.df[3] + m.df[4]) / 4 : 0);
   const dinero = (m) => (m.p ? (m.pk === 'e' ? '≈ ' : '') + num(m.p) + (m.pk === 'MER' ? ' MER' : ' aUEC') : m.pk === '?' ? 'la calcula el juego' : '—');
+  // Lo que hay que llevar: [nombre, cantidad, ¿en SCU?]
+  const llevar = (m) => (m.bo === 'w' && m.h ? m.h.map((x) => [x[0], Math.max(x[1], x[2]), x.length > 3]) : []);
+  const cant = ([, n, scu]) => (scu ? num(n) + ' SCU' : '×' + num(n));
   const sitios = (m) => (m.s.length ? m.s.map((i) => SIS[i]).join(' · ') : 'Varios sistemas');
   const repmax = (m) => (m.r ? Math.max(...m.r.map((x) => x[1])) : 0);
   function cargar() {
@@ -111,7 +117,7 @@
     if (m.it) o.push('<span class="bp">🎁 Objeto</span>');
     return o.join('');
   };
-  const ficha = (m) => `<button type="button" class="ms-c${HECHAS.has(m.id) ? ' ya' : ''}" data-m="${m.i}"><b>${HECHAS.has(m.id) ? '✅ ' : ''}${esc(m.t)}</b><small>${esc(m.c)}</small><div class="ms-t">${chips(m)}</div>
+  const ficha = (m) => `<button type="button" class="ms-c${HECHAS.has(m.id) ? ' ya' : ''}" data-m="${m.i}"><b>${HECHAS.has(m.id) ? '✅ ' : ''}${esc(m.t)}</b><small>${esc(m.c)}</small><div class="ms-t">${chips(m)}</div>${m.bo === 'w' && m.h ? `<div class="ms-ll"><b>Hay que llevar:</b> ${llevar(m).map((x) => `${esc(x[0])}&nbsp;${cant(x)}`).join(' · ')}</div>` : ''}
     <div class="ms-n"><span>Recompensa</span><i class="din">${dinero(m)}</i>${m.r ? `<span>Reputación</span><i class="rp">+${num(repmax(m))}</i>` : ''}${m.hora ? `<span>Por hora</span><i>≈ ${num(m.hora / 1000)} k</i>` : ''}${m.df ? `<span>Dificultad</span><i>${num(media(m), 1)} / 7</i>` : ''}${m.mn ? `<span>Rango mínimo</span><i>${esc(rango(m.mn))}</i>` : ''}</div></button>`;
   const tabla = (l) => `<div class="ms-tb"><table><thead><tr><th>Misión</th><th class="r">Recompensa</th><th>Contratista</th><th>Tipo</th><th>Sistema</th><th>Rango mínimo</th><th class="r">Dificultad</th><th class="r">Reputación</th><th class="r">aUEC/h</th><th class="r">Planos</th></tr></thead><tbody>${l.map((m) => `<tr data-m="${m.i}"><td><button type="button">${HECHAS.has(m.id) ? '✅ ' : ''}${esc(m.t)}</button></td><td class="r">${dinero(m)}</td><td>${esc(m.c)}</td><td>${esc(m.ty)}${m.il ? ' ☠' : ''}</td><td>${esc(sitios(m))}</td><td>${esc(rango(m.mn)) || '—'}</td><td class="r">${m.df ? num(media(m), 1) : '—'}</td><td class="r">${m.r ? '+' + num(repmax(m)) : '—'}</td><td class="r">${m.hora ? num(m.hora) : '—'}</td><td class="r">${m.bn.length || '—'}</td></tr>`).join('')}</tbody></table></div>`;
   function lista() {
@@ -160,13 +166,24 @@
     <div class="sheet" id="msS" hidden role="dialog" aria-modal="true" aria-labelledby="msST"><div><header class="row" style="justify-content:space-between"><h2 id="msST"></h2><button type="button" class="x" id="msSX" aria-label="Cerrar">×</button></header><div id="msSB" class="ms-d" style="overflow:auto"></div></div></div>`;
     lista();
   }
+  // Lista de la compra de Wikelo, con casillas (se guardan en este dispositivo)
+  function entrega(m) {
+    const l = llevar(m); if (!l.length) return '';
+    return `<h3>Qué tienes que llevar</h3><table class="ms-en">${l.map((x) => {
+      const [txt, fab] = (D.ob && D.ob[x[0]]) || ['', 0], k = m.id + '|' + x[0], ok = TENGO.has(k);
+      const da = D.m.filter((o) => o !== m && (o.it || []).some((y) => y[0] === x[0])), tit = [...new Set(da.map((o) => o.t))];
+      const pistas = [esc(txt), fab ? `<button type="button" class="ms-lk" data-plano="${esc(x[0])}">Ver plano para fabricarlo</button>` : '',
+        tit.length ? `Lo dan en: ${tit.slice(0, 5).map((t) => `<button type="button" class="ms-lk" data-ir="${esc(t)}">${esc(t)}</button>`).join(', ')}${tit.length > 5 ? ` y ${tit.length - 5} misiones más` : ''}` : ''].filter(Boolean);
+      return `<tr class="${ok ? 'ok' : ''}"><td><label><input type="checkbox" data-tengo="${esc(k)}"${ok ? ' checked' : ''}><span>${esc(x[0])}</span></label>${pistas.length ? `<div class="alt">${pistas.join('<br>')}</div>` : ''}</td><td>${cant(x)}</td></tr>`;
+    }).join('')}</table><p class="note">Marca lo que ya tengas: se queda guardado. Los nombres salen en inglés, igual que en el juego.</p>`;
+  }
   function detalle(i) {
     const m = D.m[i]; abierta = i;
     const pt = (n) => `<span class="ms-pt" aria-hidden="true">${'●'.repeat(n)}<i>${'●'.repeat(7 - n)}</i></span>`;
     const hora = m.hora ? ` <span class="alt">· ≈ ${num(m.hora)} aUEC por hora si tardas ${num(m.tm, 1)} min</span>` : '';
     let h = `<div class="ms-t">${chips(m)}</div><p><b>${esc(m.c)}</b>${m.q ? '<br>' + esc(m.q) : ''}</p>
       <div class="row"><button type="button" class="btn${HECHAS.has(m.id) ? ' pri' : ''}" data-hecha="${i}">${HECHAS.has(m.id) ? '✅ Hecha' : 'Marcar como hecha'}</button></div>
-      <h3>Recompensa</h3><p style="margin:0">${dinero(m)}${hora}</p>`;
+      ${entrega(m)}<h3>Recompensa</h3>${m.bo === 'w' && !m.p ? '' : `<p style="margin:0">${dinero(m)}${hora}</p>`}`;
     if (m.pk === 'e') h += '<p class="note">Estimación: el juego la calcula con la dificultad y el tiempo previsto de la misión.</p>';
     if (m.r) h += `<table>${m.r.map(([f, n]) => `<tr><td>Reputación con ${esc(f)}</td><td class="rp">+${num(n)}</td></tr>`).join('')}</table>`;
     if (m.pn) h += `<table>${m.pn.map(([f, n]) => `<tr><td>Si no la completas, pierdes con ${esc(f)}</td><td>${num(n)}</td></tr>`).join('')}</table>`;
@@ -185,9 +202,9 @@
     if (m.bl) h += `<p class="note">Deja de salir si ya has completado: ${esc(m.bl.slice(0, 6).join(', '))}${m.bl.length > 6 ? '…' : ''}.</p>`;
     if (m.df) h += `<h3>Dificultad · ${num(media(m), 1)} / 7</h3><table>${[0, 1, 2, 3].map((k) => `<tr><td>${DIF[k][0]}<div class="alt">${DIF[k][1][m.df[k + 1]]}</div></td><td>${pt(m.df[k + 1])} ${m.df[k + 1]}</td></tr>`).join('')}</table>`;
     if (m.en) h += `<h3>Enemigos</h3><p style="margin:0">${[m.en[1] ? `🚀 ${m.en[0] < m.en[1] ? m.en[0] + '–' : ''}${m.en[1]} ${m.en[1] > 1 ? 'naves' : 'nave'}` : '', m.en[2] ? `🪖 hasta ${m.en[2]} a pie` : ''].filter(Boolean).join(' · ')} <span class="alt">(aproximado)</span></p>`;
-    if (m.h) {
+    if (m.h && m.bo !== 'w') {
       const u = {}; m.h.forEach((x) => { const k = JSON.stringify(x); u[k] = (u[k] || 0) + 1; });
-      h += `<h3>${m.bo === 'w' || /Recolec|Miner|Salvam/.test(m.ty) ? 'Qué hay que entregar' : 'Carga'}</h3><table>${Object.entries(u).map(([k, n]) => { const x = JSON.parse(k), c = x[2] > x[1] ? `${num(x[1])}–${num(x[2])}` : num(Math.max(x[1], x[2])); return `<tr><td>${esc(x[0])}${x.length > 3 && x[3] > 0 ? `<div class="alt">cajas de hasta ${num(x[3])} SCU</div>` : ''}</td><td>${n > 1 ? n + ' × ' : ''}${x.length > 3 ? c + ' SCU' : '×' + c}</td></tr>`; }).join('')}</table>`;
+      h += `<h3>${/Recolec|Miner|Salvam/.test(m.ty) ? 'Qué hay que entregar' : 'Carga'}</h3><table>${Object.entries(u).map(([k, n]) => { const x = JSON.parse(k), c = x[2] > x[1] ? `${num(x[1])}–${num(x[2])}` : num(Math.max(x[1], x[2])); return `<tr><td>${esc(x[0])}${x.length > 3 && x[3] > 0 ? `<div class="alt">cajas de hasta ${num(x[3])} SCU</div>` : ''}</td><td>${n > 1 ? n + ' × ' : ''}${x.length > 3 ? c + ' SCU' : '×' + c}</td></tr>`; }).join('')}</table>`;
     }
     const ex = [m.sh ? 'Se puede compartir con el grupo.' : 'No se puede compartir.', m.on ? 'Solo se puede hacer una vez.' : '', m.cd ? `Espera ${num(m.cd)} min para repetirla.` : ''].filter(Boolean);
     h += `<h3>Otros datos</h3><p style="margin:0">${ex.join(' ')}</p>`;
@@ -211,6 +228,7 @@
     });
     root.addEventListener('change', (e) => {
       const x = e.target;
+      if (x.dataset.tengo) { TENGO[x.checked ? 'add' : 'delete'](x.dataset.tengo); guardar('proteo-mis-tengo', [...TENGO]); x.closest('tr').classList.toggle('ok', x.checked); return; }
       if (x.id === 'msO') F.ord = x.value; else if (x.dataset.k) F[x.dataset.k] = x.checked;
       else if (x.dataset.r != null) { if (x.value === '') delete RANGO[x.dataset.r]; else RANGO[x.dataset.r] = +x.value; guardar('proteo-mis-rangos', RANGO); if (!F.mios && x.value !== '') { F.mios = true; $('[data-k="mios"]', root).checked = true; } } else return;
       tope = 60; lista();

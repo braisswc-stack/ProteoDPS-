@@ -1,13 +1,15 @@
-"""Convierte el volcado de misiones (misiones.py + misiones2.py del datamine, sacado de los archivos
+"""Convierte el volcado de misiones (misiones.py + misiones2.py + misiones4.py del datamine, sacado de los archivos
 del juego) en docs/misiones.json para el apartado «Misiones» de la app.
 
-Uso: python3 tools/misiones_app.py misiones.json misiones2.json planos-5.0b.json mercancias.json docs/misiones.json
+Uso: python3 tools/misiones_app.py misiones.json misiones2.json planos-5.0b.json mercancias.json misiones4.json docs/misiones.json
 """
 import json, math, re, sys, collections
-A, B2, PL, MC, dst = sys.argv[1:6]
+A, B2, PL, MC, B4, dst = sys.argv[1:7]
+F4 = json.load(open(B4, encoding='utf-8'))
 D = json.load(open(A, encoding='utf-8')); E = json.load(open(B2, encoding='utf-8')); P = json.load(open(PL, encoding='utf-8'))
 MERC = {c['uuid']: c['name'] for c in json.load(open(MC, encoding='utf-8'))['data']}
 MERC.update(P['resn'])
+for k, v in F4['n'].items(): E['n'].setdefault(k, v[:3])
 BPN = {b['id'].lower(): b['n'] for b in P['bp']}
 
 # --- pago calculado: aUEC por minuto = 1231,6 · e^(0,30308 · dificultad), redondeado a 250.
@@ -125,6 +127,28 @@ def carga(L):
             n = nombre(a.get('entityClass') or a.get('haulingEntityClasses'))
             if n: o.append([n, int(a['minAmount']), int(a['maxAmount'])])
     return o
+def une(L):
+    """Quita lo repetido entre la plantilla y el contrato (misma cosa: vale la cantidad mayor)."""
+    o = {}
+    for x in L:
+        if x[0] not in o or max(x[1:3]) > max(o[x[0]][1:3]): o[x[0]] = x
+    return list(o.values())
+# Qué es cada cosa que pide Wikelo (de la descripción o el tipo de objeto que trae el juego)
+OBJ = [(r'^Wikelo Favor$', 'Ficha de favor de Wikelo. Se consigue cambiándole cosas en sus encargos de intercambio.'),
+       (r'^Polaris Bit$', 'Ficha que da Wikelo por entregarle quantainium.'),
+       (r'^MG Scrip$', 'Vale del Gremio de Mercenarios.'), (r'^Council Scrip$', 'Vale que se gana como recompensa de trabajos.'),
+       (r'^(Carinite|Saldynium|Jaclium|Sadaryx)', 'Mineral raro.'), (r'^(Quantainium|Savrilium|Copper|Tungsten|Corundum)$', 'Mercancía: se mide en SCU.'),
+       (r'Valakkar Fang', 'Colmillo de valakkar (el gusano de arena) irradiado. Juvenile = joven, Adult = adulto, Apex = el gigante.'),
+       (r'Valakkar Pearl', 'Perla que se saca de la piel del valakkar (el gusano de arena). Fíjate en el grado: tiene que ser el que pone.'),
+       (r'Kopion Horn', 'Cuerno de kopion (animal).'), (r'^Yormandi', 'Parte de un yormandi (criatura).'), (r'Fungus', 'Hongo.'),
+       (r'^RCMBNT-', 'Muestra del Proyecto Hyperion, el experimento del doctor Jorrit.'), (r'^ASD Secure Drive', 'Unidad de datos de las instalaciones ASD Onyx.'),
+       (r'^DCHS-05', 'Placa de ordenador de posicionamiento orbital.'), (r'Medal|Service Marker', 'Condecoración de coleccionista. Tiene que estar «Pristine» (impecable).'),
+       (r'Artifact Fragment', 'Fragmento de artefacto. Tiene que estar «Pristine» (impecable).'), (r'^Vanduul (Plating|Metal)', 'Material vanduul.'),
+       (r'^Argo ATLS$', 'El traje de carga ATLS: tienes que entregar uno tuyo.'), (r'^NN-13 Cannon', 'Arma de nave: cañón de neutrones de tamaño 1.'),
+       (r'^Ace Interceptor Helmet', 'Casco.'), (r'Fuel Canister', 'Bidón de combustible caducado.'), (r'Water|Smoothie|Ice Cream', 'Comida o bebida.'),
+       (r'Rifle|Shotgun|LMG|HMG|Pistol|Launcher', 'Arma de mano.'), (r'Backpack|Ammo Carrier', 'Mochila de armadura.'),
+       (r'Helmet', 'Casco de armadura.'), (r'Core$|Armor$| Core |Armor Core', 'Peto de armadura.'), (r'Arms', 'Brazos de armadura.'), (r'Legs', 'Piernas de armadura.'), (r'Suit', 'Traje de vuelo.')]
+def objeto(n): return next((x for p, x in OBJ if re.search(p, n)), '')
 AMIGO = re.compile(r'Allied|AttackedShip|CargoShip|RecipientShip|Salvage|EscortShip_BP|HeistShip', re.I)
 OPC = re.compile(r'^(InvisibleTimer|KillShip_|SearchAndDestroy|SupportAttackedShip_|EscortShip(From|To)|DefendEntities_)')
 
@@ -206,10 +230,16 @@ for i, m in enumerate(M):
         else: en[2] += b
     if tl.startswith('salvage'): en = [0, 0, 0]
     hau = carga(mx['hau'] if mx and mx['hau'] else m['hau'])
+    if m['g'] == 'thecollector':  # Wikelo: la lista va en la plantilla, en el contrato o en los dos
+        hau = une([[x[0], *x[1:]] for x in carga([y for y in F4['tpl'].get(m['tpl'], []) if y[0] != 'Property']) + hau])
+        que = {'v': 'Consigue lo de la lista, llévaselo a Wikelo y te da el vehículo.', 'o': 'Consigue lo de la lista, llévaselo a Wikelo y te da la recompensa.'}['v' if 'ehicle' in dbg else 'o']
     bp = [[pool(x[2]), x[0]] for x in m['bp'] if pool(x[2]) is not None]
     it = []
     for x in m['it']:
-        if x[0] == 'peso': it.append(['Objetos al azar', 1])
+        lotes = F4['pre'].get(m['g'] + '|' + dbg)
+        if x[0] == 'peso' and lotes and len(lotes) == 1 and lotes[0][1]:
+            it += [[nombre(e), c] for e, c in lotes[0][1] if nombre(e)]
+        elif x[0] == 'peso': it.append(['Lote al azar: gorra y camiseta del IAE, comida o un arma «Red Alert» o «Ascension»' if m['g'] == 'thecollector' else 'Objetos al azar', 1])
         else:
             n = (D['it'].get(x[0]) or ['', ''])[1] or nombre(x[0])
             if n: it.append([n, int(float(x[1] or 1))])
@@ -243,7 +273,13 @@ for o, s, z, db in out:
     if z: o['z'] = sorted(z)
     o['g'] = db; L.append(o)
 L.sort(key=lambda o: (o.get('x', 0), o['t'].lower(), o.get('p', 0)))
-json.dump({'ver': P['ver'], 'n': len(M), 'rg': RANGOS, 'd': descs, 'pool': pools, 'm': L}, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+fab = set(BPN.values()); ob = {}
+for o in L:
+    if o.get('bo') == 'w':
+        assert o.get('h'), o['t']
+        for x in o['h']: ob[x[0]] = [objeto(x[0]) or ('Se fabrica con su plano.' if x[0] in fab else ''), int(x[0] in fab)]
+print('sin ficha de objeto', [k for k, v in ob.items() if not v[0]], '· fabricables', [k for k, v in ob.items() if v[1]])
+json.dump({'ver': P['ver'], 'n': len(M), 'rg': RANGOS, 'd': descs, 'pool': pools, 'ob': ob, 'm': L}, open(dst, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 C = collections.Counter
 print('contratos', len(M), 'fichas', len(L), 'descripciones', len(descs), 'grupos de planos', len(pools))
 print('sin explicación', [x for x in sin.items() if x[1]][:40]); print('título derivado', sum(o.get('x', 0) for o in L))

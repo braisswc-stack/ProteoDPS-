@@ -480,7 +480,7 @@ function bindHangar(){
   $('#hgAdd').onclick=()=>hgOpenForm(null);
   $('#hgCancel').onclick=()=>{$('#hgForm').classList.remove('on');hgEdit=null};
   $('#hgOrig').onchange=hgFormShip;
-  $('#hgShip').onclick=()=>openPick({title:'Nave de tu hangar',items:SHIPS.map(s=>({id:s.id,n:s.n,sub:s.role,g:s.m,val:s.dim&&s.dim[0]?s.dim[0]+' m':''})).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n)),cur:$('#hgForm').dataset.ship,onPick:id=>{if(id){$('#hgForm').dataset.ship=id;hgFormShip()}}});
+  $('#hgShip').onclick=()=>openPick({title:'Nave de tu hangar',items:SHIPS.map(s=>({id:s.id,n:s.n,sub:[s.role,wkSub(s)].filter(Boolean).join(' · '),g:gNave(s),val:s.dim&&s.dim[0]?s.dim[0]+' m':''})).sort(ordNave),cur:$('#hgForm').dataset.ship,onPick:id=>{if(id){$('#hgForm').dataset.ship=id;hgFormShip()}}});
   $('#hgForm').onsubmit=e=>{e.preventDefault();const ship=$('#hgForm').dataset.ship;if(!ship){$('#hgShip').focus();$('#hgShip').querySelector('small').textContent='Primero elige una nave';return}
     const pr=$('#hgPrice').value,d={ship,nick:$('#hgNick').value.trim(),orig:$('#hgOrig').value,ins:$('#hgIns').value,price:pr===''?null:+pr,notes:$('#hgNotes').value.trim()};
     if(hgEdit&&hgEdit!=='new'){const x=S.hg.find(h=>h.id===hgEdit);if(x){const old=x.ship;Object.assign(x,d);if(old!==d.ship)S.saved.forEach(c=>{if(c.hg===x.id&&c.ship!==d.ship)delete c.hg})}}
@@ -517,6 +517,9 @@ function eqCargar(code){
     push();S.ship=j.s;S.hps=hps;S.cp=cp;S.mp=mp;S.mods=j.o||{};S.modsShip=j.s;S.cur=null;S.cfg=null;
     const n=String(j.n||'').slice(0,60)||`${shipById(j.s).n} compartida`;$('#saveName').value=n;$('#saveName').dataset.touched=1;return n}catch(e){return null}}
 const push=()=>{hist.push(JSON.stringify({ship:S.ship,hps:S.hps,cp:S.cp,mp:S.mp,mods:S.mods||{},modsShip:S.modsShip}));if(hist.length>60)hist.shift()};
+const gNave=s=>s.wk!=null?'Wikelo':s.m,wkSub=s=>s.wk!=null?(s.wk?`Misión «${s.wk}»`:'Especial de Wikelo'):'';
+// Las de Wikelo van en su propio apartado, delante de las marcas
+const ordNave=(a,b)=>(b.g==='Wikelo')-(a.g==='Wikelo')||a.g.localeCompare(b.g)||a.n.localeCompare(b.n);
 const shipById=id=>SHIPS.find(s=>s.id===id);
 const CTN={Shield:'Escudo',PowerPlant:'Planta de energía',Cooler:'Refrigerador',QuantumDrive:'Motor cuántico',Radar:'Radar'};
 const CLS={Military:'Militar',Civilian:'Civil',Industrial:'Industrial',Stealth:'Sigilo',Competition:'Competición'};
@@ -575,7 +578,8 @@ const wById=id=>WMAP.get(id);
 const dps=(w,m=S.mode)=>!w?0:m==='s'?(w.sus??w.dps):w.dps;
 const sinPiloto=()=>!S.hps.some(h=>h.k!=='T'&&fits(wById(h.w),h));
 const active=h=>S.tur||h.k!=='T'||sinPiloto();
-const fits=(w,h)=>{if(!w)return false;const mn=h.mn??h.s,rq=h.rq||[];if(w.s<mn||w.s>h.s)return false;return rq.length?!!w.lk&&rq.includes(w.lk):!w.lk};
+// rq = lo que exige el hueco; lk = etiqueta exclusiva del arma; xl = huecos exclusivos que además la admiten (la llevan de serie)
+const fits=(w,h)=>{if(!w)return false;const mn=h.mn??h.s,rq=h.rq||[];if(w.s<mn||w.s>h.s)return false;return rq.length?(!!w.lk&&rq.includes(w.lk))||!!(w.xl&&w.xl.some(t=>rq.includes(t))):!w.lk};
 
 function totals(hps,f=active){
   const o={dps:0,alpha:0,E:0,P:0,D:0,ammo:Infinity};
@@ -904,7 +908,7 @@ function bindInst(){
 }
 function bind(){
   $('#nS').innerHTML=[1,2,3,4,5,6,7,8,9,10,11,12].map(z=>`<option>${z}</option>`).join('');
-  const shipItems=()=>SHIPS.map(s=>({id:s.id,n:s.n,sub:[s.role,s.dim&&s.dim[0]?s.dim[0]+' m':''].filter(Boolean).join(' · '),g:s.m,val:(()=>{const pl=s.hp.filter(h=>h.k!=='T').length,tu=s.hp.length-pl;return pl?pl+' armas':tu?tu+' en torretas':'sin armas'})()})).sort((a,b)=>a.g.localeCompare(b.g)||a.n.localeCompare(b.n));
+  const shipItems=()=>SHIPS.map(s=>({id:s.id,n:s.n,sub:[s.role,s.dim&&s.dim[0]?s.dim[0]+' m':'',wkSub(s)].filter(Boolean).join(' · '),g:gNave(s),val:(()=>{const pl=s.hp.filter(h=>h.k!=='T').length,tu=s.hp.length-pl;return pl?pl+' armas':tu?tu+' en torretas':'sin armas'})()})).sort(ordNave);
   $('#shipSel').onclick=()=>openPick({title:'Elegir nave',items:shipItems(),cur:S.ship,onPick:id=>{if(!id||id===S.ship)return;push();S.cur=null;S.cfg=null;S.ship=id;S.hps=stockHps(S.ship);S.cp=stockCp(S.ship);S.mp=stockMp(S.ship);delete $('#saveName').dataset.touched;renderBuild()}});
   $('#tgt').onclick=()=>openPick({title:'Nave objetivo',items:shipItems().map(x=>{const s=shipById(x.id);return{...x,val:fmt(s.sh+s.hu)+' HP'}}),cur:S.tgt,onPick:id=>{if(!id)return;setTarget(id);renderBuild()}});
   const wPick=(i,title)=>{const h=S.hps[i];
